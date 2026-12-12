@@ -41,6 +41,7 @@ object SystemFileDialog {
 
     suspend fun open(title: String, initial: String? = null, directory: Boolean = false): File? =
         withContext(Dispatchers.IO) {
+            if (DesktopConfig.isWindows) return@withContext fallback(title, initial, directory, save = false)
             val portal = runCatching { portalDialog(title, initial, directory, save = false) }
             if (portal.isSuccess) {
                 portal.getOrNull()
@@ -52,6 +53,7 @@ object SystemFileDialog {
 
     suspend fun save(title: String, initial: String? = null): File? =
         withContext(Dispatchers.IO) {
+            if (DesktopConfig.isWindows) return@withContext fallback(title, initial, directory = false, save = true)
             val portal = runCatching { portalDialog(title, initial, save = true) }
             if (portal.isSuccess) {
                 portal.getOrNull()

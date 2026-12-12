@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
 
 internal data class YouTubeSignInResult(
@@ -73,7 +74,7 @@ internal object YouTubeCookies {
             directory.toPath(),
             "${file.name}.",
             ".tmp",
-            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+            *temporaryAttributes(),
         )
         try {
             val content = buildString {
@@ -95,6 +96,13 @@ internal object YouTubeCookies {
         restrictPermissions(file, "rw-------")
         return youtube.size
     }
+
+    private fun temporaryAttributes(): Array<FileAttribute<*>> =
+        if (DesktopConfig.isWindows) {
+            emptyArray()
+        } else {
+            arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        }
 
     private fun restrictPermissions(target: File, mode: String) {
         runCatching {

@@ -1625,6 +1625,10 @@ private fun errorReport(task: DownloadManager.Task): String = buildString {
 fun showInFolder(path: String) {
     val file = File(path)
     if (!file.exists()) return
+    if (DesktopConfig.isWindows) {
+        runCatching { ProcessBuilder("explorer.exe", "/select,${file.absolutePath}").start() }
+        return
+    }
     val uri = file.toURI().toString()
     val revealed = runCatching {
         ProcessBuilder(

@@ -542,10 +542,30 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         _tasks.update { list -> list.map { if (it.id == id) block(it) else it } }
     }
 
+    private var trayIcon: java.awt.TrayIcon? = null
+
     private fun notify(title: String, message: String) {
         if (!SettingsStore.value.notifyOnFinish) return
+        if (DesktopConfig.isWindows) {
+            notifyWindows(title, message)
+            return
+        }
         runCatching {
             ProcessBuilder("notify-send", "-a", "Spowlo", title, message).start()
+        }
+    }
+
+    private fun notifyWindows(title: String, message: String) {
+        runCatching {
+            if (!java.awt.SystemTray.isSupported()) return
+            val icon = trayIcon ?: run {
+                val image = java.awt.Toolkit.getDefaultToolkit().getImage(javaClass.getResource("/icon.png"))
+                java.awt.TrayIcon(image, "Spowlo").also {
+                    java.awt.SystemTray.getSystemTray().add(it)
+                    trayIcon = it
+                }
+            }
+            icon.displayMessage(title, message, java.awt.TrayIcon.MessageType.NONE)
         }
     }
 

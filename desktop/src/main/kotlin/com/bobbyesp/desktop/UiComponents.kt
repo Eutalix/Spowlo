@@ -715,13 +715,22 @@ fun openExternal(url: String) {
 
 fun openPath(target: String) {
     if (target.isBlank()) return
-    val launchers = listOf(listOf("xdg-open", target), listOf("gio", "open", target))
-    for (launcher in launchers) {
-        if (onPath(launcher.first()) && runCatching { ProcessBuilder(launcher).start() }.isSuccess) return
+    if (DesktopConfig.isWindows) {
+        val opened = runCatching {
+            ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", target).start()
+        }.isSuccess
+        if (opened) return
+    } else {
+        val launchers = listOf(listOf("xdg-open", target), listOf("gio", "open", target))
+        for (launcher in launchers) {
+            if (onPath(launcher.first()) && runCatching { ProcessBuilder(launcher).start() }.isSuccess) return
+        }
     }
     runCatching {
         if (java.awt.Desktop.isDesktopSupported()) {
-            java.awt.Desktop.getDesktop().browse(java.net.URI(target))
+            val desktop = java.awt.Desktop.getDesktop()
+            val file = java.io.File(target)
+            if (file.exists()) desktop.open(file) else desktop.browse(java.net.URI(target))
         }
     }
 }
