@@ -15,6 +15,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 class SpotDLRuntime {
@@ -27,7 +28,7 @@ class SpotDLRuntime {
     )
 
     private val processes: MutableMap<String, Process> = Collections.synchronizedMap(ConcurrentHashMap())
-    private val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    private val isWindows = DesktopConfig.isWindows
     private val trimMarker = File(DesktopConfig.runtimeDir, "trim.version")
     private val trimLock = ReentrantLock()
     private val trimDone = trimLock.newCondition()
@@ -92,6 +93,7 @@ class SpotDLRuntime {
         val name = if (isWindows) "qjs.exe" else "qjs"
         val target = File(DesktopConfig.runtimeDir, name)
         val bytes = javaClass.getResourceAsStream("/qjs/$name")?.use { it.readBytes() }
+            ?: DesktopConfig.appDir?.let { File(it, "qjs/$name").takeIf(File::isFile) }?.readBytes()
             ?: return target.takeIf { it.canExecute() }
         return runCatching {
             if (!target.isFile || target.length() != bytes.size.toLong()) {
@@ -198,6 +200,8 @@ class SpotDLRuntime {
                         put("TMPDIR", DesktopConfig.tmpDir.absolutePath)
                     }
                     put("PYTHONUNBUFFERED", "1")
+                    put("PYTHONUTF8", "1")
+                    put("PYTHONIOENCODING", "utf-8")
                     put("TERM", "xterm-256color")
                     put("FORCE_COLOR", "true")
                 }
@@ -252,8 +256,16 @@ class SpotDLRuntime {
     fun isRunning(processId: String): Boolean = processes.containsKey(processId)
 
     private fun runCommand(command: List<String>, onLine: (String) -> Unit) {
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().useLines { lines ->
+        val process = ProcessBuilder(command)
+            .apply {
+                environment().apply {
+                    put("PYTHONUTF8", "1")
+                    put("PYTHONIOENCODING", "utf-8")
+                }
+            }
+            .redirectErrorStream(true)
+            .start()
+        process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { onLine(it) }
         }
         val code = process.waitFor()
@@ -306,6 +318,10 @@ class SpotDLRuntime {
         if (configured.isNotEmpty()) {
             return File(configured).takeIf { it.canExecute() }
         }
+        if (isWindows) {
+            windowsLauncherPython()?.let { return it }
+            windowsInstalledPython()?.let { return it }
+        }
         val candidates = listOf("python3.13", "python3.12", "python3.11", "python3.10", "python3", "python")
             .map { if (isWindows) "$it.exe" else it }
         val dirs = System.getenv("PATH").orEmpty()
@@ -318,6 +334,35 @@ class SpotDLRuntime {
             }
         }
         return null
+    }
+
+    private fun windowsLauncherPython(): File? {
+        return runCatching {
+            val process = ProcessBuilder("py", "-3", "-c", "import sys; print(sys.executable)")
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            if (!process.waitFor(15, TimeUnit.SECONDS) || process.exitValue() != 0) return@runCatching null
+            output.lineSequence()
+                .map(String::trim)
+                .lastOrNull { it.isNotEmpty() }
+                ?.let(::File)
+                ?.takeIf { it.isFile }
+        }.getOrNull()
+    }
+
+    private fun windowsInstalledPython(): File? {
+        val roots = listOfNotNull(
+            System.getenv("LOCALAPPDATA")?.let { File(it, "Programs/Python") },
+            System.getenv("ProgramFiles")?.let(::File),
+        )
+        return roots.asSequence()
+            .flatMap { root ->
+                listOf("Python313", "Python312", "Python311", "Python310")
+                    .asSequence()
+                    .map { File(root, "$it/python.exe") }
+            }
+            .firstOrNull { it.canExecute() }
     }
 
     private fun errorDetails(err: String, out: String): String =

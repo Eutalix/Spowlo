@@ -126,8 +126,11 @@ object PythonRuntimeTrimmer {
             python.absolutePath,
             "-c",
             "import sysconfig; print(sysconfig.get_paths()['purelib'])",
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText().trim()
+        )
+            .apply { pythonEnvironment() }
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
         if (process.waitFor() != 0) return null
         return output.lineSequence().lastOrNull()?.let(::File)?.takeIf { it.isDirectory }
     }
@@ -153,14 +156,22 @@ object PythonRuntimeTrimmer {
         ignoreFailure: Boolean = false,
     ) {
         val process = ProcessBuilder(listOf(python.absolutePath) + arguments)
+            .apply { pythonEnvironment() }
             .redirectErrorStream(true)
             .start()
-        process.inputStream.bufferedReader().useLines { lines ->
+        process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach(onLine)
         }
         val code = process.waitFor()
         if (code != 0 && !ignoreFailure) {
             onLine("Command failed ($code): ${arguments.joinToString(" ")}")
+        }
+    }
+
+    private fun ProcessBuilder.pythonEnvironment(): ProcessBuilder = apply {
+        environment().apply {
+            put("PYTHONUTF8", "1")
+            put("PYTHONIOENCODING", "utf-8")
         }
     }
 }
