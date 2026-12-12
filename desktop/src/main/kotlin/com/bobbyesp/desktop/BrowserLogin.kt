@@ -99,6 +99,7 @@ internal fun BrowserCookie.toNetscapeLine(): String {
 internal object BrowserDetector {
 
     fun detect(): InstalledBrowser? {
+        if (DesktopConfig.isWindows) return windowsBrowsers().firstOrNull()
         defaultBrowser()?.let { return it }
         val names = listOf(
             "chromium",
@@ -109,6 +110,7 @@ internal object BrowserDetector {
             "google-chrome-unstable",
             "brave-browser",
             "brave",
+            "helium",
             "microsoft-edge-stable",
             "vivaldi-stable",
             "firefox",
@@ -181,7 +183,7 @@ internal object BrowserDetector {
                     flatpakId = flatpakId,
                 )
 
-            listOf("chrome", "chromium", "brave", "edge", "vivaldi", "opera", "yandex")
+            listOf("chrome", "chromium", "brave", "edge", "helium", "vivaldi", "opera", "yandex")
                 .any { it in identity } -> InstalledBrowser(
                 label = browserName(identity),
                 family = BrowserFamily.CHROMIUM,
@@ -196,6 +198,7 @@ internal object BrowserDetector {
     private fun browserName(identity: String): String = when {
         "brave" in identity -> "Brave"
         "edge" in identity -> "Microsoft Edge"
+        "helium" in identity -> "Helium"
         "vivaldi" in identity -> "Vivaldi"
         "opera" in identity -> "Opera"
         "yandex" in identity -> "Yandex"
@@ -209,6 +212,61 @@ internal object BrowserDetector {
         ?.map { File(it, name) }
         ?.firstOrNull { it.isFile && it.canExecute() }
         ?.absolutePath
+
+    private fun windowsBrowsers(): List<InstalledBrowser> {
+        val default = windowsDefaultBrowser()
+        val roots = listOfNotNull(
+            System.getenv("ProgramFiles"),
+            System.getenv("ProgramFiles(x86)"),
+            System.getenv("LOCALAPPDATA"),
+        )
+        val relatives = listOf(
+            "Microsoft\\Edge\\Application\\msedge.exe",
+            "Google\\Chrome\\Application\\chrome.exe",
+            "BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+            "imput\\Helium\\Application\\chrome.exe",
+            "imput\\Helium\\Application\\helium.exe",
+            "Mozilla Firefox\\firefox.exe",
+        )
+        return buildList {
+            default?.let(::add)
+            addAll(
+                roots.asSequence()
+                    .flatMap { root -> relatives.asSequence().map { File(root, it) } }
+                    .filter { it.isFile }
+                    .mapNotNull { browserFor(listOf(it.absolutePath)) },
+            )
+        }.distinctBy { it.label }
+    }
+
+    private fun windowsDefaultBrowser(): InstalledBrowser? {
+        val progId = regQuery(
+            "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice",
+            "ProgId",
+        ) ?: return null
+        val command = regQuery("HKEY_CLASSES_ROOT\\$progId\\shell\\open\\command", null) ?: return null
+        val executable = command.substringAfter('"').substringBefore('"')
+            .takeIf { it.isNotBlank() }
+            ?: command.substringBefore(' ')
+        val file = File(executable)
+        if (!file.isFile) return null
+        return browserFor(listOf(file.absolutePath))
+    }
+
+    private fun regQuery(key: String, value: String?): String? = runCatching {
+        val command = mutableListOf("reg", "query", key)
+        if (value == null) command += "/ve" else command += listOf("/v", value)
+        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        val output = process.inputStream.readBytes().toString(Charsets.ISO_8859_1)
+        if (!process.waitFor(5, TimeUnit.SECONDS) || process.exitValue() != 0) return@runCatching null
+        output.lineSequence()
+            .firstOrNull { line ->
+                line.contains("REG_SZ") && (value == null || line.trim().startsWith(value))
+            }
+            ?.substringAfter("REG_SZ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
 }
 
 internal object BrowserProfiles {
