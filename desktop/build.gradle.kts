@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jaudiotagger)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.jna)
     implementation(libs.dbus.java.core)
     implementation(libs.dbus.java.unixsocket)
 }
@@ -265,14 +266,20 @@ private fun stripNativeLibraries(appDir: File, logger: org.gradle.api.logging.Lo
         }
 }
 
-private fun referencedIconClasses(appLib: File, sourceIcons: Set<IconRef>): Set<String> {
+private fun referencedIconClasses(
+    appLib: File,
+    sourceIcons: Set<IconRef>,
+    extraJars: List<File> = emptyList(),
+): Set<String> {
     val pattern = Regex(
         """androidx/compose/material/icons/((?:automirrored/)?(?:filled|outlined|rounded|sharp|twotone)/[A-Za-z0-9_]+Kt)"""
     )
     val refs = sourceIcons.mapTo(HashSet()) { "${it.directory}/${it.name}Kt" }
-    appLib.listFiles { file ->
+    val jars = appLib.listFiles { file ->
         file.isFile && file.extension == "jar" && !file.name.startsWith("material-icons-")
-    }?.forEach { jar ->
+    }.orEmpty().toList() + extraJars
+    jars.forEach { jar ->
+        if (!jar.isFile) return@forEach
         ZipFile(jar).use { zip ->
             zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.endsWith(".class") }
@@ -367,6 +374,7 @@ val trimDistributable by tasks.registering {
 
     val appDir = layout.buildDirectory.dir("compose/binaries/main-release/app/Spowlo")
     val sourceDir = layout.projectDirectory.dir("src/main/kotlin")
+    inputs.dir(sourceDir)
 
     doLast {
         val dir = appDir.get().asFile
@@ -609,15 +617,22 @@ val windowsLib = layout.buildDirectory.dir("windows/lib")
 val prepareWindowsLib by tasks.registering(Sync::class) {
     group = "distribution"
     description = "Copies the Windows runtime jars and trims unused icons and foreign sqlite natives"
+    dependsOn(tasks.named("jar"))
     from(windowsRuntime)
     into(windowsLib)
 
     val sourceDir = layout.projectDirectory.dir("src/main/kotlin")
+    val appJar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    inputs.dir(sourceDir)
+    inputs.file(appJar)
 
     doLast {
         val dir = windowsLib.get().asFile
-        val keepIcons = referencedIconClasses(dir, referencedIcons(sourceDir.asFile))
-            .mapTo(HashSet()) { "androidx/compose/material/icons/$it.class" }
+        val keepIcons = referencedIconClasses(
+            dir,
+            referencedIcons(sourceDir.asFile),
+            listOf(appJar.get().asFile),
+        ).mapTo(HashSet()) { "androidx/compose/material/icons/$it.class" }
         dir.listFiles { file ->
             file.isFile && file.name.startsWith("material-icons-") && file.extension == "jar"
         }?.forEach { iconsJar ->
