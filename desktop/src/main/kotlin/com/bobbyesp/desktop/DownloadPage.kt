@@ -294,7 +294,8 @@ private fun HomeInput(
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
-                                stringResource(Res.string.home_input_hint),
+                                stringResource(Res.string.home_input_hint) +
+                                    " (you can also drag and drop a link heh)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

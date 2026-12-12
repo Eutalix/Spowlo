@@ -35,6 +35,7 @@ coil3 = "3.0.4"
 androidxPalette = "1.0.0"
 jaudiotagger = "3.0.1"
 sqliteJdbc = "3.47.1.0"
+dbusJava = "5.2.2"
 hilt = "2.55"
 hiltExt = "1.2.0"
 
@@ -109,6 +110,8 @@ androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.r
 
 jaudiotagger = { group = "net.jthink", name = "jaudiotagger", version.ref = "jaudiotagger" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
+dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", version.ref = "dbusJava" }
+dbus-java-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
 
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }

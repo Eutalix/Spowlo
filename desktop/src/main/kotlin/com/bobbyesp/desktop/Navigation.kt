@@ -10,6 +10,7 @@ sealed interface Screen {
     data object LikedSongs : Screen
     data object Queue : Screen
     data object Settings : Screen
+    data object About : Screen
 
     data class Album(val id: String) : Screen
     data class Playlist(val id: String) : Screen
@@ -20,7 +21,7 @@ sealed interface Screen {
 /** Pages that hide the rail and paint their own artwork backdrop edge to edge. */
 val Screen.isDetailPage: Boolean
     get() = this is Screen.Album || this is Screen.Playlist || this is Screen.Artist ||
-        this is Screen.Track || this is Screen.LikedSongs
+        this is Screen.Track || this is Screen.LikedSongs || this is Screen.About
 
 class Navigator(initial: Screen = Screen.Download) {
     var stack by mutableStateOf(listOf(initial))

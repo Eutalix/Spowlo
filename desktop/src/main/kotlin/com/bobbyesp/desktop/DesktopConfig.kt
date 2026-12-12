@@ -25,10 +25,13 @@ object DesktopConfig {
     val coreStoreFile = File(configDir, "core.json")
     val libraryFile = File(dataDir, "library.db")
 
+    val cookiesDir = File(dataDir, "cookies")
+    val youtubeCookiesFile = File(cookiesDir, "youtube.txt")
+
     val defaultDownloadDir = File(File(home, "Music"), "Spowlo")
 
     fun ensure() {
-        listOf(dataDir, configDir, cacheDir, runtimeDir, spotdlHome, tmpDir, metadataDir)
+        listOf(dataDir, configDir, cacheDir, runtimeDir, spotdlHome, tmpDir, metadataDir, cookiesDir)
             .forEach { it.mkdirs() }
     }
 }

@@ -18,6 +18,8 @@ data class Settings(
     val threads: Int = 4,
     val proxy: String = "",
     val cookiesFile: String = "",
+    val youtubeCookies: Boolean = false,
+    val googleAccountEmail: String = "",
     val dontFilter: Boolean = false,
     val splitByMainArtist: Boolean = false,
     val outputFormat: String = "{artists} - {title}.{output-ext}",
@@ -61,8 +63,17 @@ object SettingsStore {
 
     private fun load(): Settings = runCatching {
         val file = DesktopConfig.settingsFile
-        if (!file.isFile) Settings()
-        else json.decodeFromString(Settings.serializer(), file.readText())
+        if (!file.isFile) {
+            Settings()
+        } else {
+            val text = file.readText()
+            val loaded = json.decodeFromString(Settings.serializer(), text)
+            if (!text.contains("\"youtubeCookies\"") && loaded.cookiesFile.isNotBlank()) {
+                loaded.copy(youtubeCookies = true)
+            } else {
+                loaded
+            }
+        }
     }.getOrDefault(Settings())
 }
 

@@ -344,7 +344,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             addOption("--bitrate", settings.bitrate)
             addOption("--threads", settings.threads)
             if (settings.proxy.isNotBlank()) addOption("--proxy", settings.proxy)
-            if (settings.cookiesFile.isNotBlank()) addOption("--cookie-file", settings.cookiesFile)
+            if (
+                settings.youtubeCookies &&
+                settings.cookiesFile.isNotBlank() &&
+                File(settings.cookiesFile).isFile
+            ) {
+                addOption("--cookie-file", settings.cookiesFile)
+            }
             if (dontFilter) addOption("--dont-filter-results")
 
             if (!settings.downloadLyrics) {

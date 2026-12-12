@@ -79,7 +79,9 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
             status = LoginStatus.OpeningBrowser
             signInJob = scope.launch {
                 busy = true
-                val result = SpotifyBrowserLogin.signIn { name ->
+                val result = SpotifyBrowserLogin.signIn(
+                    forceOpen = SettingsStore.value.spDc.isNotBlank(),
+                ) { name ->
                     browser = name
                     status = LoginStatus.BrowserWindow(name)
                 }

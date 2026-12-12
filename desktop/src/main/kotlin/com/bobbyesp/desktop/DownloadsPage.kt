@@ -290,9 +290,9 @@ fun DownloadsPage(
     }
 
     val exportSongs: (ExportFormat) -> Unit = { exporterFormat ->
-        val target = chooseSaveFile(LibraryExporter.suggestedName(exporterFormat)) ?: null
-        if (target != null) {
-            scope.launch {
+        scope.launch {
+            val target = chooseSaveFile(LibraryExporter.suggestedName(exporterFormat))
+            if (target != null) {
                 val written = withContext(Dispatchers.IO) {
                     runCatching { target.writeText(LibraryExporter.build(selectedSongs, exporterFormat)) }.isSuccess
                 }
@@ -1639,13 +1639,8 @@ fun showInFolder(path: String) {
     if (!revealed) openPath(file.parentFile?.absolutePath ?: path)
 }
 
-fun chooseSaveFile(defaultName: String): File? = runCatching {
-    val chooser = javax.swing.JFileChooser().apply {
-        dialogTitle = desktopString(Res.string.export)
-        selectedFile = File(defaultName)
-    }
-    if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
-}.getOrNull()
+suspend fun chooseSaveFile(defaultName: String): File? =
+    SystemFileDialog.save(desktopString(Res.string.export), defaultName)
 
 fun fileSizeText(bytes: Long): String {
     if (bytes <= 0L) return "0 B"

@@ -1,3 +1,8 @@
+@file:OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.ui.ExperimentalComposeUiApi::class,
+)
+
 package com.bobbyesp.desktop
 
 import com.bobbyesp.spowlo.resources.Res
@@ -8,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +48,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -62,11 +71,12 @@ import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransp
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
 import com.bobbyesp.spowlo.utils.UrlValidator
 import com.bobbyesp.spowlo.utils.toSpotifySong
+import java.awt.datatransfer.DataFlavor
 import kotlinx.coroutines.launch
 
 private val navigator = Navigator()
 
-fun main() {
+fun main(args: Array<String>) {
     DesktopConfig.ensure()
     installCoreStorage()
     Log.debugEnabled = System.getenv("SPOWLO_DEBUG") == "1"
@@ -75,6 +85,9 @@ fun main() {
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory()) }.build()
     }
+
+    val instance = SingleInstance()
+    if (!instance.start(args)) return
 
     application {
         Window(
@@ -86,13 +99,25 @@ fun main() {
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) navigator.back() else false
             },
         ) {
-            SpowloApp(navigator)
+            val composeWindow = window
+            SpowloApp(
+                navigator = navigator,
+                instance = instance,
+                onFocusWindow = {
+                    composeWindow.toFront()
+                    composeWindow.requestFocus()
+                },
+            )
         }
     }
 }
 
 @Composable
-fun SpowloApp(navigator: Navigator) {
+private fun SpowloApp(
+    navigator: Navigator,
+    instance: SingleInstance,
+    onFocusWindow: () -> Unit,
+) {
     val runtime = remember { SpotDLRuntime() }
     val manager = remember { DownloadManager(runtime) }
     val tasks by manager.tasks.collectAsState()
@@ -146,6 +171,48 @@ fun SpowloApp(navigator: Navigator) {
         }
     }
 
+    val onLink: (String) -> Unit = { text ->
+        val link = UrlValidator.parseSpotifyLink(text)
+        if (link != null) {
+            if (link.type == "artist") {
+                navigator.open(Screen.Artist(link.id))
+            } else {
+                search.input = "https://open.spotify.com/${link.type}/${link.id}"
+                search.query = ""
+                search.active = false
+                navigator.select(Screen.Download)
+            }
+        } else if (text.isNotBlank()) {
+            search.input = text.trim()
+            search.query = ""
+            search.active = false
+            navigator.select(Screen.Download)
+        }
+    }
+
+    LaunchedEffect(instance) {
+        for (message in instance.messages) {
+            when (message) {
+                is InstanceMessage.Open -> {
+                    onFocusWindow()
+                    onLink(message.value)
+                }
+
+                InstanceMessage.Focus -> onFocusWindow()
+            }
+        }
+    }
+
+    val dropTarget = remember {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val text = event.text() ?: return false
+                onLink(text)
+                return true
+            }
+        }
+    }
+
     val onOpenLink: (String) -> Unit = { url ->
         val link = UrlValidator.parseSpotifyLink(url)
         if (link == null) {
@@ -185,7 +252,14 @@ fun SpowloApp(navigator: Navigator) {
             else -> isSystemInDarkTheme()
         },
     ) {
-        Surface(Modifier.fillMaxSize()) {
+        Surface(
+            Modifier
+                .fillMaxSize()
+                .dragAndDropTarget(
+                    shouldStartDragAndDrop = { event -> event.text() != null },
+                    target = dropTarget,
+                ),
+        ) {
             Row(Modifier.fillMaxSize()) {
                 if (railFraction > 0f) {
                     Box(
@@ -273,8 +347,18 @@ fun SpowloApp(navigator: Navigator) {
                                 }
 
                                 Screen.Settings -> Box(Modifier.fillMaxSize().padding(20.dp)) {
-                                    SettingsPage(status = runtimeStatus, updating = setupRunning, onSetup = startSetup)
+                                    SettingsPage(
+                                        status = runtimeStatus,
+                                        updating = setupRunning,
+                                        onSetup = startSetup,
+                                        onOpenAbout = { navigator.open(Screen.About) },
+                                    )
                                 }
+
+                                Screen.About -> AboutPage(
+                                    status = runtimeStatus,
+                                    onBack = { navigator.back() },
+                                )
 
                                 is Screen.Album -> AlbumScreen(
                                     id = screen.id,
@@ -394,4 +478,10 @@ private fun RailItem(
         icon = icon,
         label = { Text(label) },
     )
+}
+
+private fun DragAndDropEvent.text(): String? {
+    val transferable = awtTransferable
+    if (!transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) return null
+    return runCatching { transferable.getTransferData(DataFlavor.stringFlavor) as? String }.getOrNull()
 }

@@ -18,17 +18,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -57,12 +53,35 @@ private val themeOptions = listOf("System", "Light", "Dark")
 private val updateFrequencies = listOf("Daily", "Weekly", "Monthly", "Disabled")
 
 @Composable
-fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () -> Unit) {
+fun SettingsPage(
+    status: SpotDLRuntime.Status,
+    updating: Boolean,
+    onSetup: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     val settings by SettingsStore.state.collectAsState()
     var showConnect by remember { mutableStateOf(false) }
     var showSignOut by remember { mutableStateOf(false) }
+    var showYoutubeConnect by remember { mutableStateOf(false) }
+    var youtubeForceOpen by remember { mutableStateOf(false) }
+    var showDeleteYoutube by remember { mutableStateOf(false) }
+    var cookiesRevision by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     fun save(block: (Settings) -> Settings) = SettingsStore.update(block)
+
+    LaunchedEffect(Unit) {
+        if (
+            settings.youtubeCookies &&
+            settings.googleAccountEmail.isBlank() &&
+            YouTubeCookies.hasProfile() &&
+            YouTubeCookies.hasSavedCookies(settings.cookiesFile)
+        ) {
+            val email = YouTubeCookies.detectAccount()
+            if (!email.isNullOrBlank()) {
+                save { it.copy(googleAccountEmail = email) }
+            }
+        }
+    }
 
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
@@ -72,45 +91,8 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
     ) {
         Text(stringResource(Res.string.settings), style = MaterialTheme.typography.headlineMedium)
 
-        SettingsSection(stringResource(Res.string.section_account)) {
-            SettingsRow(title = if (settings.spDc.isBlank()) stringResource(Res.string.not_signed_in)
-                else stringResource(Res.string.signed_in)) {
-                Button(onClick = { showConnect = true }) {
-                    Text(
-                        if (settings.spDc.isBlank()) stringResource(Res.string.sign_in_with_spotify)
-                        else stringResource(Res.string.reconnect),
-                    )
-                }
-            }
-            var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
-            SettingsTextField(
-                label = stringResource(Res.string.sp_dc_cookie),
-                value = cookie,
-                onValueChange = { cookie = it },
-                placeholder = stringResource(Res.string.sp_dc_cookie_hint),
-                masked = true,
-                trailing = {
-                    TextButton(
-                        onClick = {
-                            save { it.copy(spDc = cookie.trim()) }
-                            SpotifyUserSession.invalidate()
-                        },
-                        enabled = cookie.trim() != settings.spDc,
-                    ) { Text(stringResource(Res.string.save)) }
-                },
-            )
-            if (settings.spDc.isNotBlank()) {
-                SettingsRow(
-                    title = stringResource(Res.string.sign_out),
-                    onClick = { showSignOut = true },
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.Logout,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
+        val youtubeSaved = remember(settings.cookiesFile, cookiesRevision) {
+            YouTubeCookies.hasSavedCookies(settings.cookiesFile)
         }
 
         SettingsSection(stringResource(Res.string.appearance)) {
@@ -248,6 +230,106 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
             )
         }
 
+        SettingsSection(stringResource(Res.string.cookies)) {
+            SettingsSwitchRow(
+                title = stringResource(Res.string.use_cookies),
+                checked = settings.youtubeCookies,
+                onChange = { enabled ->
+                    if (enabled && !youtubeSaved) {
+                        youtubeForceOpen = false
+                        showYoutubeConnect = true
+                    } else {
+                        save { it.copy(youtubeCookies = enabled) }
+                    }
+                },
+            )
+            SettingsRow(
+                title = when {
+                    settings.googleAccountEmail.isNotBlank() ->
+                        stringResource(Res.string.signed_in_as, settings.googleAccountEmail)
+                    youtubeSaved -> stringResource(Res.string.signed_in_youtube)
+                    else -> stringResource(Res.string.sign_in_youtube)
+                },
+                onClick = {
+                    youtubeForceOpen = true
+                    showYoutubeConnect = true
+                },
+            ) {
+                Icon(
+                    Icons.Outlined.AccountCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SettingsRow(
+                title = stringResource(Res.string.clear_all_cookies),
+                onClick = if (youtubeSaved) {
+                    { showDeleteYoutube = true }
+                } else {
+                    null
+                },
+            ) {
+                Icon(
+                    Icons.Outlined.DeleteForever,
+                    contentDescription = null,
+                    tint = if (youtubeSaved) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    },
+                )
+            }
+            SettingsPathField(
+                label = stringResource(Res.string.cookies_file),
+                value = settings.cookiesFile,
+                onChange = { path ->
+                    save { it.copy(cookiesFile = path, googleAccountEmail = "") }
+                },
+                directory = false,
+            )
+        }
+
+        SettingsSection(stringResource(Res.string.section_account)) {
+            SettingsRow(title = if (settings.spDc.isBlank()) stringResource(Res.string.not_signed_in)
+                else stringResource(Res.string.signed_in)) {
+                Button(onClick = { showConnect = true }) {
+                    Text(
+                        if (settings.spDc.isBlank()) stringResource(Res.string.sign_in_with_spotify)
+                        else stringResource(Res.string.reconnect),
+                    )
+                }
+            }
+            var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
+            SettingsTextField(
+                label = stringResource(Res.string.sp_dc_cookie),
+                value = cookie,
+                onValueChange = { cookie = it },
+                placeholder = stringResource(Res.string.sp_dc_cookie_hint),
+                masked = true,
+                trailing = {
+                    TextButton(
+                        onClick = {
+                            save { it.copy(spDc = cookie.trim()) }
+                            SpotifyUserSession.invalidate()
+                        },
+                        enabled = cookie.trim() != settings.spDc,
+                    ) { Text(stringResource(Res.string.save)) }
+                },
+            )
+            if (settings.spDc.isNotBlank()) {
+                SettingsRow(
+                    title = stringResource(Res.string.sign_out),
+                    onClick = { showSignOut = true },
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Logout,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
         SettingsSection(stringResource(Res.string.section_network_performance)) {
             SettingsDropdownRow(
                 title = stringResource(Res.string.threads),
@@ -260,12 +342,6 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 value = settings.proxy,
                 onValueChange = { value -> save { it.copy(proxy = value) } },
                 placeholder = stringResource(Res.string.proxy_example),
-            )
-            SettingsPathField(
-                label = stringResource(Res.string.cookies),
-                value = settings.cookiesFile,
-                onChange = { path -> save { it.copy(cookiesFile = path) } },
-                directory = false,
             )
         }
 
@@ -329,53 +405,14 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
             )
         }
 
-        SettingsSection(stringResource(Res.string.about)) {
-            val clipboard = LocalClipboardManager.current
-            var copied by remember { mutableStateOf(false) }
+        SettingsSection(stringResource(Res.string.app_name)) {
             SettingsRow(
-                title = stringResource(Res.string.version),
-                onClick = {
-                    scope.launch {
-                        val report = withContext(Dispatchers.IO) { versionReport(status) }
-                        clipboard.setText(AnnotatedString(report))
-                        copied = true
-                        delay(1600)
-                        copied = false
-                    }
-                },
-            ) {
-                Text(
-                    if (copied) stringResource(Res.string.copied_to_clipboard) else BuildInfo.VERSION_NAME,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SettingsRow(
-                title = stringResource(Res.string.project_page),
-                onClick = { openExternal("https://github.com/Eutalix/Spowlo") },
+                title = stringResource(Res.string.about),
+                description = stringResource(Res.string.about_page),
+                onClick = onOpenAbout,
             ) {
                 Icon(
-                    Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SettingsRow(
-                title = "spotDL",
-                onClick = { openExternal("https://github.com/spotDL/spotify-downloader") },
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SettingsRow(
-                title = stringResource(Res.string.application_data),
-                onClick = { openFolder(DesktopConfig.dataDir.absolutePath) },
-            ) {
-                Icon(
-                    Icons.Outlined.FolderOpen,
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -394,6 +431,47 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
         )
     }
 
+    if (showYoutubeConnect) {
+        YouTubeConnectDialog(
+            forceOpen = youtubeForceOpen,
+            onDismiss = { showYoutubeConnect = false },
+            onConnected = { result ->
+                showYoutubeConnect = false
+                youtubeForceOpen = false
+                cookiesRevision++
+                save {
+                    it.copy(
+                        youtubeCookies = true,
+                        cookiesFile = YouTubeCookies.file.absolutePath,
+                        googleAccountEmail = result.email.orEmpty(),
+                    )
+                }
+            },
+        )
+    }
+
+    if (showDeleteYoutube) {
+        ActionDialog(
+            onDismissRequest = { showDeleteYoutube = false },
+            icon = Icons.Outlined.DeleteForever,
+            title = stringResource(Res.string.clear_all_cookies),
+            supportingText = stringResource(Res.string.clear_all_cookies_desc),
+            confirmText = stringResource(Res.string.delete),
+            onConfirm = {
+                showDeleteYoutube = false
+                cookiesRevision++
+                scope.launch { YouTubeCookies.clear() }
+                save {
+                    it.copy(
+                        youtubeCookies = false,
+                        googleAccountEmail = "",
+                        cookiesFile = "",
+                    )
+                }
+            },
+        )
+    }
+
     if (showSignOut) {
         ActionDialog(
             onDismissRequest = { showSignOut = false },
@@ -403,49 +481,14 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
             onConfirm = {
                 showSignOut = false
                 save { it.copy(spDc = "") }
-                scope.launch { SpotifyUserSession.signOut() }
+                scope.launch {
+                    SpotifyBrowserLogin.signOut()
+                    SpotifyUserSession.signOut()
+                }
                 SpotifyUserSession.invalidate()
             },
         )
     }
-}
-
-private fun versionReport(status: SpotDLRuntime.Status): String = buildString {
-    append("App version: ${BuildInfo.VERSION_NAME}\n")
-    append(
-        "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} " +
-            "(${System.getProperty("os.arch")})\n"
-    )
-    append("Java: ${System.getProperty("java.version")} (${System.getProperty("java.home")})\n")
-    append("Python: ${commandVersion(status.python, "-V")}\n")
-    append("ffmpeg: ${commandVersion(status.ffmpeg, "-version")}\n")
-    append("Dependencies:\n")
-    dependencyVersions(status.python).forEach { line -> append("  $line\n") }
-}
-
-private fun commandVersion(path: String?, arg: String): String {
-    if (path == null) return "not found"
-    val line = runCatching {
-        val process = ProcessBuilder(path, arg).redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().use { it.readLine() }
-    }.getOrNull() ?: return "$path (unknown version)"
-    return "$line ($path)"
-}
-
-private fun dependencyVersions(python: String?): List<String> {
-    if (python == null) return listOf("not installed")
-    val output = runCatching {
-        val process = ProcessBuilder(python, "-m", "pip", "freeze").redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().use { it.readText() }
-    }.getOrNull()
-    return output
-        ?.lineSequence()
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() }
-        ?.sorted()
-        ?.toList()
-        .orEmpty()
-        .ifEmpty { listOf("not installed") }
 }
 
 private fun lastUpdateLabel(timestamp: Long): String =
@@ -456,7 +499,7 @@ private fun lastUpdateLabel(timestamp: Long): String =
             .format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
     }
 
-private fun openFolder(path: String) {
+internal fun openFolder(path: String) {
     val dir = File(path)
     if (!dir.exists()) dir.mkdirs()
     openPath(dir.absolutePath)

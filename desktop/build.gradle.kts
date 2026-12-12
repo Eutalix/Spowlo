@@ -59,6 +59,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.jaudiotagger)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.dbus.java.core)
+    implementation(libs.dbus.java.unixsocket)
 }
 
 compose.resources {
@@ -77,7 +79,7 @@ compose.desktop {
             targetFormats(TargetFormat.Deb)
             packageName = "Spowlo"
             packageVersion = desktopVersion
-            modules("java.sql")
+            modules("java.sql", "jdk.security.auth")
         }
     }
 }

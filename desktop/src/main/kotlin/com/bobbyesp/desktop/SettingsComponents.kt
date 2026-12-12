@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,16 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            letterSpacing = 1.2.sp,
             modifier = Modifier.padding(start = 4.dp),
         )
         Surface(
@@ -212,21 +211,6 @@ fun SettingsTextField(
     }
 }
 
-private fun pickPath(initial: String, directory: Boolean): String? {
-    val chooser = javax.swing.JFileChooser(initial.ifBlank { null }).apply {
-        fileSelectionMode = if (directory) {
-            javax.swing.JFileChooser.DIRECTORIES_ONLY
-        } else {
-            javax.swing.JFileChooser.FILES_ONLY
-        }
-    }
-    return if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-        chooser.selectedFile?.absolutePath
-    } else {
-        null
-    }
-}
-
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsPathField(
@@ -236,6 +220,7 @@ fun SettingsPathField(
     directory: Boolean,
     extra: @Composable (() -> Unit)? = null,
 ) {
+    val scope = rememberCoroutineScope()
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
         OutlinedTextField(
             value = value,
@@ -246,7 +231,13 @@ fun SettingsPathField(
         )
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = {
-            pickPath(value, directory)?.let(onChange)
+            scope.launch {
+                SystemFileDialog.open(
+                    title = label,
+                    initial = value.ifBlank { null },
+                    directory = directory,
+                )?.let { onChange(it.absolutePath) }
+            }
         }) { Text(stringResource(Res.string.browse)) }
         if (extra != null) extra()
     }
