@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -21,8 +22,10 @@ import java.util.UUID
 
 class DownloadManager(private val runtime: SpotDLRuntime) {
 
+    @Serializable
     enum class Status { QUEUED, FETCHING, DOWNLOADING, DONE, ERROR, CANCELED }
 
+    @Serializable
     data class Task(
         val id: String,
         val url: String,
@@ -41,7 +44,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val audioExtensions = setOf("mp3", "flac", "ogg", "opus", "m4a", "wav")
 
-    private val _tasks = MutableStateFlow<List<Task>>(emptyList())
+    private val _tasks = MutableStateFlow(loadHistory())
     val tasks = _tasks.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,23 +54,44 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         if (!UrlValidator.isDownloadable(url)) return null
         val task = Task(id = UUID.randomUUID().toString(), url = UrlValidator.normalize(url))
         _tasks.update { listOf(task) + it }
+        persist()
         startWorker()
         return task.id
+    }
+
+    fun enqueueAll(urls: List<String>): Int {
+        val known = _tasks.value
+            .filterNot { it.status == Status.CANCELED || it.status == Status.ERROR }
+            .mapTo(HashSet()) { it.url }
+        val tasks = urls.mapNotNull { raw ->
+            val url = UrlValidator.normalize(raw)
+            if (url in known || !UrlValidator.isDownloadable(url)) return@mapNotNull null
+            known += url
+            Task(id = UUID.randomUUID().toString(), url = url)
+        }
+        if (tasks.isEmpty()) return 0
+        _tasks.update { tasks + it }
+        persist()
+        startWorker()
+        return tasks.size
     }
 
     fun cancel(id: String) {
         runtime.cancel(id)
         update(id) { it.copy(status = Status.CANCELED, error = "Canceled") }
+        persist()
         startWorker()
     }
 
     fun retry(id: String) {
         update(id) { it.copy(status = Status.QUEUED, progress = 0f, error = "", console = "") }
+        persist()
         startWorker()
     }
 
     fun remove(id: String) {
         _tasks.update { list -> list.filterNot { it.id == id } }
+        persist()
     }
 
     private fun startWorker() {
@@ -132,11 +156,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                     update(task.id) {
                         it.copy(status = Status.DONE, progress = 1f, filePaths = files)
                     }
+                    persist()
                     notify("Download finished", "${task.title} (${files.size} file(s))")
                 },
                 onFailure = { error ->
                     if (error is com.bobbyesp.library.util.exceptions.CanceledException) {
                         update(task.id) { it.copy(status = Status.CANCELED) }
+                        persist()
                     } else {
                         fail(task.id, error.message ?: "Download failed")
                         notify("Download failed", task.title)
@@ -235,6 +261,27 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
     private fun fail(id: String, message: String) {
         update(id) { it.copy(status = Status.ERROR, error = message) }
+        persist()
+    }
+
+    private fun loadHistory(): List<Task> = runCatching {
+        val file = DesktopConfig.historyFile
+        if (!file.isFile) emptyList() else json.decodeFromString<List<Task>>(file.readText())
+    }.getOrDefault(emptyList()).map {
+        if (it.status == Status.QUEUED || it.status == Status.FETCHING || it.status == Status.DOWNLOADING) {
+            it.copy(status = Status.ERROR, error = "Interrupted when Spowlo closed", progress = 0f)
+        } else {
+            it
+        }
+    }
+
+    private fun persist() {
+        runCatching {
+            val file = DesktopConfig.historyFile
+            file.parentFile?.mkdirs()
+            val stored = _tasks.value.take(MAX_HISTORY).map { it.copy(console = it.console.takeLast(4_000)) }
+            file.writeText(json.encodeToString(stored))
+        }
     }
 
     private fun update(id: String, block: (Task) -> Task) {
@@ -250,5 +297,6 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
     private companion object {
         private const val MAX_CONSOLE = 100_000
+        private const val MAX_HISTORY = 100
     }
 }

@@ -25,6 +25,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.jaudiotagger)
+    implementation(libs.sqlite.jdbc)
 }
 
 compose.desktop {
@@ -35,6 +36,7 @@ compose.desktop {
             targetFormats(TargetFormat.Deb)
             packageName = "Spowlo"
             packageVersion = "2.0.0"
+            modules("java.sql")
         }
     }
 }

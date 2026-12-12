@@ -48,6 +48,7 @@ fun DownloadPage(
     onEnqueue: (String) -> Unit,
     tasks: List<DownloadManager.Task>,
     onOpenQueue: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     var url by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<SpotifyLinkPreview?>(null) }
@@ -64,13 +65,18 @@ fun DownloadPage(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Text("Download", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Paste a Spotify track, album or playlist link.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Download", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Paste a Spotify track, album or playlist link.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onSearch) { Text("Browse Spotify") }
+        }
         Spacer(Modifier.height(16.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {

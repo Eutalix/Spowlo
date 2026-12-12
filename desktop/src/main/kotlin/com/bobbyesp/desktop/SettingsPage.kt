@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
 import javax.swing.JFileChooser
 
 private val formats = listOf("mp3", "flac", "ogg", "opus", "m4a", "wav")
@@ -37,6 +38,7 @@ private val bitrates = listOf("auto", "128k", "160k", "192k", "256k", "320k")
 @Composable
 fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
     val settings by SettingsStore.state.collectAsState()
+    var showConnect by remember { mutableStateOf(false) }
     fun save(block: (Settings) -> Settings) = SettingsStore.update(block)
 
     Column(
@@ -108,10 +110,11 @@ fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
         Section("Spotify account") {
             var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
             Text(
-                "Paste the sp_dc cookie from a signed-in open.spotify.com session to browse your library.",
+                "Sign in through your browser, or paste the sp_dc cookie below.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Button(onClick = { showConnect = true }) { Text("Connect Spotify") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = cookie,
@@ -122,7 +125,10 @@ fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 Spacer(Modifier.width(10.dp))
-                Button(onClick = { save { it.copy(spDc = cookie.trim()) } }) {
+                Button(onClick = {
+                    save { it.copy(spDc = cookie.trim()) }
+                    SpotifyUserSession.invalidate()
+                }) {
                     Text("Save")
                 }
             }
@@ -149,6 +155,13 @@ fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
                 save { it.copy(ffmpegPath = value.trim()) }
             }
         }
+    }
+
+    if (showConnect) {
+        SpotifyConnectDialog(
+            onDismiss = { showConnect = false },
+            onConnected = { showConnect = false },
+        )
     }
 }
 
@@ -228,4 +241,5 @@ private fun pickPath(initial: String, directory: Boolean): String? {
     } else {
         null
     }
+
 }

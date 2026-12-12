@@ -23,6 +23,7 @@ object DesktopConfig {
 
     val settingsFile = File(configDir, "settings.json")
     val coreStoreFile = File(configDir, "core.json")
+    val historyFile = File(dataDir, "history.json")
 
     val defaultDownloadDir = File(File(home, "Music"), "Spowlo")
 

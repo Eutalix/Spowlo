@@ -1,0 +1,211 @@
+package com.bobbyesp.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserApi
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val LikedHeroBrush = Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF4A1FD6)))
+private val LikedSongsColor = Color(0xFF450AF5)
+
+@Composable
+fun LikedSongsPage(
+    onBack: () -> Unit,
+    onOpenTrack: (String) -> Unit,
+    onDownload: (String) -> Unit,
+    onDownloadMany: (List<String>) -> Unit,
+    tasks: List<DownloadManager.Task>,
+) {
+    val tracks = remember { mutableStateListOf<UserTrack>() }
+    var total by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(reload) {
+        loading = true
+        error = null
+        tracks.clear()
+        runCatching {
+            withContext(Dispatchers.IO) { SpotifyUserApi.likedTracks(0) }
+        }.onSuccess { page ->
+            tracks.addAll(page.tracks)
+            total = page.total
+        }.onFailure {
+            error = it.message ?: "Could not load your liked songs"
+        }
+        loading = false
+    }
+
+    val loadMore: () -> Unit = {
+        if (!loadingMore && tracks.size < total) {
+            loadingMore = true
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) { SpotifyUserApi.likedTracks(tracks.size) }
+                }.onSuccess { page ->
+                    val known = tracks.mapTo(HashSet()) { it.id }
+                    tracks.addAll(page.tracks.filterNot { it.id in known })
+                    total = page.total
+                }.onFailure {
+                    error = it.message ?: "Could not load more songs"
+                }
+                loadingMore = false
+            }
+        }
+    }
+
+    val totalDurationMs = tracks.sumOf { it.durationMs }
+
+    MetadataScreen(
+        title = "Liked Songs",
+        onBack = onBack,
+        seed = LikedSongsColor,
+        backdrop = { ColorBackdrop(LikedSongsColor, Modifier.fillMaxSize()) },
+    ) { listState ->
+        when {
+            loading -> LoadingState()
+            error != null -> ErrorState(error!!, onRetry = { reload++ })
+            else -> LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 32.dp),
+            ) {
+                item {
+                    MetadataHero(
+                        title = "Liked Songs",
+                        scrollState = listState,
+                        artwork = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shadow(
+                                        elevation = 18.dp,
+                                        shape = RoundedCornerShape(20.dp),
+                                        clip = false,
+                                        ambientColor = Color.Black.copy(alpha = 0.5f),
+                                        spotColor = Color.Black.copy(alpha = 0.5f),
+                                    )
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(LikedHeroBrush),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Favorite,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(56.dp),
+                                )
+                            }
+                        },
+                    ) {
+                        MetadataMetaLine(
+                            "${total} songs",
+                            formatCollectionDuration(totalDurationMs),
+                        )
+                    }
+                }
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Button(
+                            onClick = { onDownloadMany(tracks.map { it.url }) },
+                            enabled = tracks.isNotEmpty(),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                "Download all (${tracks.size} songs)",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        }
+                        if (totalDurationMs > 0) {
+                            val estimate = remember(totalDurationMs) { estimateDownloadBytes(totalDurationMs) }
+                            val free = remember(totalDurationMs) { freeDiskBytes() }
+                            Text(
+                                text = if (free > 0) {
+                                    "≈ ${formatBytes(estimate)} · ${formatBytes(free)} free"
+                                } else {
+                                    "≈ ${formatBytes(estimate)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                }
+                item { MetadataSectionTitle("Tracks") }
+                itemsIndexed(tracks, key = { index, track -> "${track.id}-$index" }) { index, track ->
+                    TrackRow(
+                        title = track.name,
+                        artists = track.artists,
+                        trackNumber = (index + 1).toString(),
+                        explicit = track.explicit,
+                        artworkUrl = track.imageUrl.ifBlank { null },
+                        download = tasks.firstOrNull { it.url == track.url },
+                        onOpen = { onOpenTrack(track.id) },
+                        onDownload = { onDownload(track.url) },
+                    )
+                }
+                if (tracks.size < total) {
+                    item(key = "more") {
+                        LaunchedEffect(tracks.size, total) { loadMore() }
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

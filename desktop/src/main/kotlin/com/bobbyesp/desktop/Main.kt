@@ -1,31 +1,49 @@
 package com.bobbyesp.desktop
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -36,8 +54,9 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.bobbyesp.core.Log
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransport
+import kotlinx.coroutines.launch
 
-enum class Page { Download, Queue, Settings }
+private val navigator = Navigator()
 
 fun main() {
     DesktopConfig.ensure()
@@ -53,21 +72,33 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Spowlo",
-            state = rememberWindowState(width = 1180.dp, height = 780.dp),
+            icon = painterResource("icon.png"),
+            state = rememberWindowState(width = 1280.dp, height = 820.dp),
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) navigator.back() else false
+            },
         ) {
-            SpowloApp()
+            SpowloApp(navigator)
         }
     }
 }
 
 @Composable
-fun SpowloApp() {
+fun SpowloApp(navigator: Navigator) {
     val runtime = remember { SpotDLRuntime() }
     val manager = remember { DownloadManager(runtime) }
-    var page by remember { mutableStateOf(Page.Download) }
+    val tasks by manager.tasks.collectAsState()
     var runtimeStatus by remember { mutableStateOf(runtime.status()) }
     var setupRunning by remember { mutableStateOf(false) }
     var setupLog by remember { mutableStateOf("") }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val search = remember { SearchState() }
+    val railFraction by animateFloatAsState(
+        targetValue = if (navigator.current.isDetailPage) 0f else 1f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "rail",
+    )
 
     val startSetup: () -> Unit = {
         if (!setupRunning) {
@@ -90,65 +121,207 @@ fun SpowloApp() {
         }
     }
 
-    val dark = isSystemInDarkTheme()
+    val onDownload: (String) -> Unit = { url ->
+        val id = manager.enqueue(url)
+        scope.launch {
+            snackbar.showSnackbar(if (id != null) "Added to the download queue" else "This link is not supported")
+        }
+    }
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+    val onDownloadMany: (List<String>) -> Unit = { urls ->
+        val count = manager.enqueueAll(urls)
+        scope.launch {
+            snackbar.showSnackbar(
+                if (count > 0) "Added $count track${if (count == 1) "" else "s"} to the download queue"
+                else "Those tracks are already queued"
+            )
+        }
+    }
+
+    SpowloTheme(dark = isSystemInDarkTheme()) {
         Surface(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
-                NavigationRail {
-                    Spacer(Modifier.padding(top = 8.dp))
-                    NavigationRailItem(
-                        selected = page == Page.Download,
-                        onClick = { page = Page.Download },
-                        icon = { Icon(Icons.Default.Download, contentDescription = null) },
-                        label = { Text("Download") },
-                    )
-                    NavigationRailItem(
-                        selected = page == Page.Queue,
-                        onClick = { page = Page.Queue },
-                        icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
-                        label = { Text("Queue") },
-                    )
-                    NavigationRailItem(
-                        selected = page == Page.Settings,
-                        onClick = { page = Page.Settings },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("Settings") },
-                    )
+                if (railFraction > 0f) {
+                    Box(
+                        Modifier
+                            .width(80.dp * railFraction)
+                            .fillMaxHeight()
+                            .clipToBounds()
+                            .graphicsLayer { alpha = railFraction },
+                    ) {
+                        Box(Modifier.width(80.dp).fillMaxHeight()) {
+                            AppRail(navigator = navigator)
+                        }
+                    }
                 }
 
-                Column(Modifier.fillMaxSize().padding(20.dp)) {
-                    RuntimeBanner(
-                        status = runtimeStatus,
-                        running = setupRunning,
-                        log = setupLog,
-                        onSetup = startSetup,
-                    )
-
-                    Box(Modifier.fillMaxSize()) {
-                        when (page) {
-                            Page.Download -> DownloadPage(
-                                runtimeReady = runtimeStatus.ready,
-                                onEnqueue = { url -> manager.enqueue(url) },
-                                tasks = manager.tasks.collectAsState().value,
-                                onOpenQueue = { page = Page.Queue },
-                            )
-
-                            Page.Queue -> QueuePage(
-                                tasks = manager.tasks.collectAsState().value,
-                                onCancel = manager::cancel,
-                                onRetry = manager::retry,
-                                onRemove = manager::remove,
-                            )
-
-                            Page.Settings -> SettingsPage(
+                Box(Modifier.weight(1f).fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (!runtimeStatus.ready && navigator.current != Screen.Settings) {
+                            RuntimeBanner(
                                 status = runtimeStatus,
+                                running = setupRunning,
+                                log = setupLog,
                                 onSetup = startSetup,
                             )
                         }
+
+                        Box(Modifier.weight(1f)) {
+                            when (val screen = navigator.current) {
+                                Screen.Download -> Box(Modifier.fillMaxSize().padding(20.dp)) {
+                                    DownloadPage(
+                                        runtimeReady = runtimeStatus.ready,
+                                        onEnqueue = onDownload,
+                                        tasks = tasks,
+                                        onOpenQueue = { navigator.select(Screen.Queue) },
+                                        onSearch = { navigator.select(Screen.Search) },
+                                    )
+                                }
+
+                                Screen.Search -> SearchPage(
+                                    search = search,
+                                    onOpenAlbum = { navigator.open(Screen.Album(it)) },
+                                    onOpenArtist = { navigator.open(Screen.Artist(it)) },
+                                    onOpenPlaylist = { navigator.open(Screen.Playlist(it)) },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onDownload = onDownload,
+                                    tasks = tasks,
+                                )
+
+                                Screen.Library -> LibraryPage(
+                                    onOpenPlaylist = { navigator.open(Screen.Playlist(it)) },
+                                    onOpenAlbum = { navigator.open(Screen.Album(it)) },
+                                    onOpenArtist = { navigator.open(Screen.Artist(it)) },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onOpenLikedSongs = { navigator.open(Screen.LikedSongs) },
+                                    onOpenSettings = { navigator.select(Screen.Settings) },
+                                )
+
+                                Screen.LikedSongs -> LikedSongsPage(
+                                    onBack = { navigator.back() },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onDownload = onDownload,
+                                    onDownloadMany = onDownloadMany,
+                                    tasks = tasks,
+                                )
+
+                                Screen.Queue -> Box(Modifier.fillMaxSize().padding(20.dp)) {
+                                    QueuePage(
+                                        tasks = tasks,
+                                        onCancel = manager::cancel,
+                                        onRetry = manager::retry,
+                                        onRemove = manager::remove,
+                                    )
+                                }
+
+                                Screen.Settings -> Box(Modifier.fillMaxSize().padding(20.dp)) {
+                                    SettingsPage(status = runtimeStatus, onSetup = startSetup)
+                                }
+
+                                is Screen.Album -> AlbumScreen(
+                                    id = screen.id,
+                                    onBack = { navigator.back() },
+                                    onOpenArtist = { navigator.open(Screen.Artist(it)) },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onDownload = onDownload,
+                                    tasks = tasks,
+                                )
+
+                                is Screen.Playlist -> PlaylistScreen(
+                                    id = screen.id,
+                                    onBack = { navigator.back() },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onDownload = onDownload,
+                                    tasks = tasks,
+                                )
+
+                                is Screen.Artist -> ArtistScreen(
+                                    id = screen.id,
+                                    onBack = { navigator.back() },
+                                    onOpenAlbum = { navigator.open(Screen.Album(it)) },
+                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
+                                    onDownload = onDownload,
+                                    tasks = tasks,
+                                )
+
+                                is Screen.Track -> TrackScreen(
+                                    id = screen.id,
+                                    onBack = { navigator.back() },
+                                    onOpenAlbum = { navigator.open(Screen.Album(it)) },
+                                    onOpenArtist = { navigator.open(Screen.Artist(it)) },
+                                    onDownload = onDownload,
+                                    tasks = tasks,
+                                )
+                            }
+                        }
                     }
+
+                    SnackbarHost(
+                        hostState = snackbar,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AppRail(navigator: Navigator) {
+    NavigationRail(
+        header = {
+            Image(
+                painter = painterResource("icon.png"),
+                contentDescription = "Spowlo",
+                modifier = Modifier.padding(vertical = 10.dp).size(44.dp),
+            )
+        },
+    ) {
+        Spacer(Modifier.padding(top = 4.dp))
+        RailItem(
+            selected = navigator.root == Screen.Download,
+            onClick = { navigator.select(Screen.Download) },
+            icon = { Icon(Icons.Default.Download, contentDescription = null) },
+            label = "Download",
+        )
+        RailItem(
+            selected = navigator.root == Screen.Search,
+            onClick = { navigator.select(Screen.Search) },
+            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+            label = "Search",
+        )
+        RailItem(
+            selected = navigator.root == Screen.Library,
+            onClick = { navigator.select(Screen.Library) },
+            icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
+            label = "Library",
+        )
+        RailItem(
+            selected = navigator.root == Screen.Queue,
+            onClick = { navigator.select(Screen.Queue) },
+            icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+            label = "Queue",
+        )
+        RailItem(
+            selected = navigator.root == Screen.Settings,
+            onClick = { navigator.select(Screen.Settings) },
+            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+            label = "Settings",
+        )
+    }
+}
+
+@Composable
+private fun RailItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    label: String,
+) {
+    NavigationRailItem(
+        selected = selected,
+        onClick = onClick,
+        icon = icon,
+        label = { Text(label) },
+    )
 }
