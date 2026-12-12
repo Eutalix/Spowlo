@@ -1,7 +1,7 @@
 package com.bobbyesp.spowlo.features.spotify_api.data.remote.web
 
-import android.util.Log
-import com.tencent.mmkv.MMKV
+import com.bobbyesp.core.Log
+import com.bobbyesp.core.CoreStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,8 +47,6 @@ internal object SpotifyHashes {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val primed = AtomicBoolean(false)
-    private val kv by lazy { MMKV.defaultMMKV() }
-
     @Volatile
     private var overrides: Map<String, String> = emptyMap()
 
@@ -81,7 +79,7 @@ internal object SpotifyHashes {
         }
         if (fresh == null) {
             // back off for half an hour instead of hammering on every launch
-            kv.encode(KEY_FETCHED_AT, System.currentTimeMillis() - MAX_AGE_MS + 30 * 60 * 1000L)
+            CoreStorage.putLong(KEY_FETCHED_AT, System.currentTimeMillis() - MAX_AGE_MS + 30 * 60 * 1000L)
             return@withLock
         }
 
@@ -97,23 +95,23 @@ internal object SpotifyHashes {
             readTimeout = 10_000
             setRequestProperty("Accept", "application/json")
             if (!force) {
-                kv.decodeString(KEY_ETAG)?.let { setRequestProperty("If-None-Match", it) }
+                CoreStorage.getString(KEY_ETAG)?.let { setRequestProperty("If-None-Match", it) }
             }
         }
 
         return try {
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                kv.encode(KEY_FETCHED_AT, System.currentTimeMillis())
+                CoreStorage.putLong(KEY_FETCHED_AT, System.currentTimeMillis())
                 overrides
             } else if (code == HttpURLConnection.HTTP_OK) {
                 val parsed = parse(connection.inputStream.readBytes().toString(Charsets.UTF_8))
                 if (parsed != null) {
                     val json = JSONObject()
                     parsed.forEach { (key, value) -> json.put(key, value) }
-                    kv.encode(KEY_MANIFEST, json.toString())
-                    kv.encode(KEY_FETCHED_AT, System.currentTimeMillis())
-                    kv.encode(KEY_ETAG, connection.getHeaderField("ETag").orEmpty())
+                    CoreStorage.putString(KEY_MANIFEST, json.toString())
+                    CoreStorage.putLong(KEY_FETCHED_AT, System.currentTimeMillis())
+                    CoreStorage.putString(KEY_ETAG, connection.getHeaderField("ETag").orEmpty())
                 }
                 parsed
             } else {
@@ -126,7 +124,7 @@ internal object SpotifyHashes {
     }
 
     private fun readCache(): Map<String, String> {
-        val stored = kv.decodeString(KEY_MANIFEST) ?: return emptyMap()
+        val stored = CoreStorage.getString(KEY_MANIFEST) ?: return emptyMap()
         return parse(stored).orEmpty()
     }
 
@@ -145,7 +143,7 @@ internal object SpotifyHashes {
     }
 
     private fun isStale(): Boolean {
-        val fetchedAt = kv.decodeLong(KEY_FETCHED_AT, 0L)
+        val fetchedAt = CoreStorage.getLong(KEY_FETCHED_AT)
         return System.currentTimeMillis() - fetchedAt > MAX_AGE_MS
     }
 }

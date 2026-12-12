@@ -19,8 +19,10 @@ import androidx.core.content.getSystemService
 import com.bobbyesp.ffmpeg.FFmpeg
 import com.bobbyesp.library.SpotDL
 import com.bobbyesp.library.data.remote.SpotDLDependencyUpdater
-import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransport
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.AndroidSpotifyWebTransport
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSessionAndroid
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransport
 import com.bobbyesp.spowlo.utils.AUDIO_DIRECTORY
 import com.bobbyesp.spowlo.utils.EXTRA_DIRECTORY
 import com.bobbyesp.spowlo.utils.FilesUtil.createEmptyFile
@@ -53,8 +55,11 @@ class App : Application() {
         }
         applicationScope = CoroutineScope(SupervisorJob())
         DynamicColors.applyToActivitiesIfAvailable(this)
-        SpotifyWebTransport.init(this)
-        SpotifyUserSession.init(this)
+        AppCore.init(BuildConfig.DEBUG)
+        AndroidSpotifyWebTransport.init(this)
+        SpotifyWebTransport.impl = AndroidSpotifyWebTransport
+        SpotifyUserSessionAndroid.init()
+        SpotifyUserSession.platform = SpotifyUserSessionAndroid
 
         clipboard = getSystemService()!!
         connectivityManager = getSystemService()!!

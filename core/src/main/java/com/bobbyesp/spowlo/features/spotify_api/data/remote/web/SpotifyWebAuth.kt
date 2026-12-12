@@ -1,7 +1,6 @@
 package com.bobbyesp.spowlo.features.spotify_api.data.remote.web
 
-import android.util.Base64
-import android.util.Log
+import com.bobbyesp.core.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,7 +100,7 @@ internal object SpotifyWebAuth {
             ?: throw SpotifyWebException(0, "Could not read appServerConfig from open.spotify.com")
 
         val configJson = String(
-            Base64.decode(configMatch.groupValues[1], Base64.DEFAULT),
+            java.util.Base64.getDecoder().decode(configMatch.groupValues[1]),
             Charsets.UTF_8,
         )
         val clientVersion = JSONObject(configJson).optString("clientVersion")

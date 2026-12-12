@@ -1,6 +1,6 @@
 package com.bobbyesp.spowlo.features.spotify_api.data.remote.web
 
-import android.util.Log
+import com.bobbyesp.core.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException

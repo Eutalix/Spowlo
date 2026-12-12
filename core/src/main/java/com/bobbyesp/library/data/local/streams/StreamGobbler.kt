@@ -1,12 +1,11 @@
 package com.bobbyesp.library.data.local.streams
 
-import android.util.Log
-import com.bobbyesp.library.BuildConfig
+import com.bobbyesp.core.Log
 import java.io.*
 import java.nio.charset.StandardCharsets
 
 
-internal class StreamGobbler(private val buffer: StringBuilder, private val stream: InputStream) :
+class StreamGobbler(private val buffer: StringBuilder, private val stream: InputStream) :
     Thread() {
     init {
         start()
@@ -23,7 +22,7 @@ internal class StreamGobbler(private val buffer: StringBuilder, private val stre
                 }
             }
         } catch (e: IOException) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "failed to read stream", e)
+            if (Log.debugEnabled) Log.e(TAG, "failed to read stream", e)
         }
     }
 

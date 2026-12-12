@@ -257,6 +257,7 @@ dependencies {
     ksp(libs.room.compiler)
 
     // Local modules instead of remote artifacts
+    implementation(project(":core"))
     implementation(project(":library"))
     implementation(project(":ffmpeg"))
     implementation(project(":common"))

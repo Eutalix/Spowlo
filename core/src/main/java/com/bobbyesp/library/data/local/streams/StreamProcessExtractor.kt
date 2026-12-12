@@ -1,7 +1,6 @@
 package com.bobbyesp.library.data.local.streams
 
-import android.util.Log
-import com.bobbyesp.library.BuildConfig
+import com.bobbyesp.core.Log
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
@@ -11,7 +10,7 @@ import java.nio.charset.StandardCharsets
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
-internal class StreamProcessExtractor(
+class StreamProcessExtractor(
     private val buffer: StringBuilder,
     private val stream: InputStream,
     private val callback: ((Float, Long, String) -> Unit)? = null
@@ -52,7 +51,7 @@ internal class StreamProcessExtractor(
                 }
             }
         } catch (e: IOException) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to read stream", e)
+            if (Log.debugEnabled) Log.e(TAG, "Failed to read stream", e)
         }
     }
 
@@ -60,7 +59,7 @@ internal class StreamProcessExtractor(
 
     private fun processOutputLine(line: String) {
         //if is debug, print the line
-        if (BuildConfig.DEBUG) Log.d(TAG, line)
+        if (Log.debugEnabled) Log.d(TAG, line)
         callback?.let { it(getProgress(line), getEta(line), line) }
     }
 
@@ -69,7 +68,7 @@ internal class StreamProcessExtractor(
         val regex = Regex("(\\d+)%")
         val matchResult = regex.find(line)
         //Log the result
-        if (BuildConfig.DEBUG) Log.d(TAG, "Progress: ${matchResult?.groupValues?.get(1)?.toFloat() ?: 0f}")
+        if (Log.debugEnabled) Log.d(TAG, "Progress: ${matchResult?.groupValues?.get(1)?.toFloat() ?: 0f}")
         PERCENT = matchResult?.groupValues?.get(1)?.toFloat() ?: 0f
         //divide percent by 100 to get a value between 0 and 1
         return PERCENT / 100f
@@ -84,7 +83,7 @@ internal class StreamProcessExtractor(
         val minutes = matchResult?.groupValues?.get(1)?.split(":")?.get(1)?.toInt() ?: 0
         val seconds = matchResult?.groupValues?.get(1)?.split(":")?.get(2)?.toInt() ?: 0
         //Log the result
-        if (BuildConfig.DEBUG) Log.d(TAG, "ETA: $hours:$minutes:$seconds")
+        if (Log.debugEnabled) Log.d(TAG, "ETA: $hours:$minutes:$seconds")
         //Convert the time to seconds
         ETA = (hours * 3600 + minutes * 60 + seconds).toLong()
         return ETA

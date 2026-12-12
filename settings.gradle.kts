@@ -23,6 +23,7 @@ dependencyResolutionManagement {
 rootProject.name = "Spowlo"
 include(":app")
 // Included local modules for mono-repo structure
+include(":core")
 include(":color")
 include(":common")
 include(":ffmpeg")

@@ -1,7 +1,6 @@
 package com.bobbyesp.spowlo.features.spotify_api.data.remote.web
 
-import android.os.SystemClock
-import android.util.Log
+import com.bobbyesp.core.Log
 import com.adamratzman.spotify.models.Album
 import com.adamratzman.spotify.models.Artist
 import com.adamratzman.spotify.models.PagingObject
@@ -472,7 +471,7 @@ object SpotifyWebApi {
     private suspend fun search(query: String, limit: Int, offset: Int): JSONObject {
         val key = SearchKey(query, limit, offset)
         searchCache[key]?.let { (at, body) ->
-            if (SystemClock.elapsedRealtime() - at < SEARCH_CACHE_MS) return body
+            if (System.currentTimeMillis() - at < SEARCH_CACHE_MS) return body
         }
 
         val deferred = searchInFlight.compute(key) { _, running ->
@@ -487,7 +486,7 @@ object SpotifyWebApi {
 
         searchInFlight.remove(key, deferred)
         if (searchCache.size > 8) searchCache.clear()
-        searchCache[key] = SystemClock.elapsedRealtime() to body
+        searchCache[key] = System.currentTimeMillis() to body
         return body
     }
 
