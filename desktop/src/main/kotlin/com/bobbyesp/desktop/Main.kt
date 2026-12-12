@@ -319,12 +319,14 @@ private fun SpowloApp(
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         if (!runtimeStatus.ready && navigator.current != Screen.Settings) {
-                            RuntimeBanner(
-                                status = runtimeStatus,
-                                running = setupRunning,
-                                log = setupLog,
-                                onSetup = startSetup,
-                            )
+                            Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) {
+                                RuntimeBanner(
+                                    status = runtimeStatus,
+                                    running = setupRunning,
+                                    log = setupLog,
+                                    onSetup = startSetup,
+                                )
+                            }
                         }
 
                         Box(Modifier.weight(1f)) {

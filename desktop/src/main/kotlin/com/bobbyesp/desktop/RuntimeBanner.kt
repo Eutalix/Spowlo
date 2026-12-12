@@ -33,7 +33,7 @@ fun RuntimeBanner(
     if (status.ready && !running) return
 
     Card(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 16.dp)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
