@@ -26,11 +26,14 @@ private interface PortalFileChooser : DBusInterface {
     fun SaveFile(parentWindow: String, title: String, options: Map<String, Variant<*>>): DBusPath
 }
 
-class PortalResponse(
-    path: String,
-    val code: UInt32,
-    val results: Map<String, Variant<*>>,
-) : DBusSignal(path, code, results)
+@DBusInterfaceName("org.freedesktop.portal.Request")
+private interface PortalRequest : DBusInterface {
+    class Response(
+        path: String,
+        val code: UInt32,
+        val results: Map<String, Variant<*>>,
+    ) : DBusSignal(path, code, results)
+}
 
 object SystemFileDialog {
     private const val BUS = "org.freedesktop.portal.Desktop"
@@ -68,17 +71,18 @@ object SystemFileDialog {
             val token = "spowlo_" + UUID.randomUUID().toString().replace("-", "")
             val unique = connection.uniqueName.removePrefix(":").replace('.', '_')
             val expected = "/org/freedesktop/portal/desktop/request/$unique/$token"
-            val responses = ArrayBlockingQueue<PortalResponse>(1)
-            val handler = DBusSigHandler<PortalResponse> { signal -> responses.offer(signal) }
-            connection.addSigHandler(
-                DBusMatchRuleBuilder.create()
-                    .withType("signal")
-                    .withInterface("org.freedesktop.portal.Request")
-                    .withMember("Response")
-                    .withPath(expected)
-                    .build(),
-                handler,
-            )
+            val responses = ArrayBlockingQueue<PortalRequest.Response>(1)
+            val handler = DBusSigHandler<PortalRequest.Response> { signal -> responses.offer(signal) }
+            fun listen(path: String) {
+                connection.addSigHandler(
+                    DBusMatchRuleBuilder.create()
+                        .withType(PortalRequest.Response::class.java)
+                        .withPath(path)
+                        .build(),
+                    handler,
+                )
+            }
+            listen(expected)
 
             val file = initial?.takeIf(String::isNotBlank)?.let(::File)
             val options = buildMap<String, Variant<*>> {
@@ -96,15 +100,7 @@ object SystemFileDialog {
             val chooser = connection.getRemoteObject(BUS, OBJECT, PortalFileChooser::class.java, false)
             val handle = if (save) chooser.SaveFile("", title, options) else chooser.OpenFile("", title, options)
             if (handle.path != expected) {
-                connection.addSigHandler(
-                    DBusMatchRuleBuilder.create()
-                        .withType("signal")
-                        .withInterface("org.freedesktop.portal.Request")
-                        .withMember("Response")
-                        .withPath(handle.path)
-                        .build(),
-                    handler,
-                )
+                listen(handle.path)
             }
 
             val response = responses.poll(30, TimeUnit.MINUTES) ?: return null

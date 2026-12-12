@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -39,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -221,22 +225,29 @@ fun SettingsPathField(
     extra: @Composable (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    var text by remember(value) { mutableStateOf(value) }
+    val commit = { if (text != value) onChange(text) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
         OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.weight(1f),
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) commit() },
             singleLine = true,
             label = { Text(label) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
         )
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = {
             scope.launch {
                 SystemFileDialog.open(
                     title = label,
-                    initial = value.ifBlank { null },
+                    initial = text.ifBlank { null },
                     directory = directory,
-                )?.let { onChange(it.absolutePath) }
+                )?.let {
+                    text = it.absolutePath
+                    onChange(it.absolutePath)
+                }
             }
         }) { Text(stringResource(Res.string.browse)) }
         if (extra != null) extra()

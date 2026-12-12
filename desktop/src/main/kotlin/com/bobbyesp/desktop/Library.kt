@@ -49,6 +49,11 @@ fun List<DownloadedSong>.findDownloaded(url: String): DownloadedSong? {
     }
 }
 
+fun List<DownloadedSong>.inRoot(root: File): List<DownloadedSong> {
+    val base = root.absolutePath.trimEnd(File.separatorChar) + File.separatorChar
+    return filter { it.songPath.startsWith(base) }
+}
+
 object LibraryStore {
 
     private val lock = Any()

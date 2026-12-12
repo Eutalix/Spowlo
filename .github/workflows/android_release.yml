@@ -1,4 +1,4 @@
-name: Android Release
+name: Release
 
 on:
   push:
@@ -70,14 +70,34 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease --stacktrace
+      - name: Build arm64 APK
+        run: ./gradlew assembleRelease -PtargetAbi=arm64-v8a --stacktrace
+
+      - name: Stage arm64 APK
+        run: mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/
+
+      - name: Build x86_64 APK
+        run: ./gradlew assembleRelease -PtargetAbi=x86_64 --stacktrace
+
+      - name: Stage x86_64 APK
+        run: mkdir -p dist && cp app/build/outputs/apk/release/*.apk dist/
+
+      - name: Build Linux AppImage
+        run: ./gradlew :desktop:packageAppImage --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: spowlo-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: spowlo-linux-appimage
+          path: desktop/build/compose/binaries/main/appimage/*.AppImage
           if-no-files-found: error
           retention-days: 14
 
@@ -85,7 +105,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: app/build/outputs/apk/release/*.apk
+          files: |
+            dist/*.apk
+            desktop/build/compose/binaries/main/appimage/*.AppImage
           body_path: release_notes.md
           draft: true
           prerelease: false

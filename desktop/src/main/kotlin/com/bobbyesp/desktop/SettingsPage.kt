@@ -3,6 +3,7 @@ package com.bobbyesp.desktop
 import com.bobbyesp.spowlo.resources.Res
 import com.bobbyesp.spowlo.resources.*
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ fun SettingsPage(
     var youtubeForceOpen by remember { mutableStateOf(false) }
     var showDeleteYoutube by remember { mutableStateOf(false) }
     var cookiesRevision by remember { mutableStateOf(0) }
+    var showAccentColor by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun save(block: (Settings) -> Settings) = SettingsStore.update(block)
 
@@ -81,6 +83,12 @@ fun SettingsPage(
                 save { it.copy(googleAccountEmail = email) }
             }
         }
+    }
+
+    val isLight = when (settings.themeMode) {
+        "light" -> true
+        "dark" -> false
+        else -> !isSystemInDarkTheme()
     }
 
     val scroll = rememberScrollState()
@@ -103,6 +111,17 @@ fun SettingsPage(
                 options = themeOptions,
                 onSelect = { value -> save { it.copy(themeMode = value.lowercase()) } },
             )
+            SettingsRow(
+                title = stringResource(Res.string.accent_color),
+                description = stringResource(Res.string.accent_color_desc),
+                onClick = { showAccentColor = true },
+            ) {
+                ThemeSwatch(
+                    seedColor = settings.seedColor,
+                    paletteStyle = settings.paletteStyle,
+                    isLight = isLight,
+                )
+            }
             SettingsSwitchRow(
                 title = stringResource(Res.string.metadata_artwork_colors),
                 checked = settings.artworkColors,
@@ -444,6 +463,23 @@ fun SettingsPage(
                         youtubeCookies = true,
                         cookiesFile = YouTubeCookies.file.absolutePath,
                         googleAccountEmail = result.email.orEmpty(),
+                    )
+                }
+            },
+        )
+    }
+
+    if (showAccentColor) {
+        AccentColorDialog(
+            seedColor = settings.seedColor,
+            selectedStyle = settings.paletteStyle,
+            isLight = isLight,
+            onDismissRequest = { showAccentColor = false },
+            onSelect = { argb, style ->
+                save {
+                    it.copy(
+                        seedColor = argb.toLong() and 0xFFFFFFFFL,
+                        paletteStyle = style,
                     )
                 }
             },

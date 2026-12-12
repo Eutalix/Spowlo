@@ -38,6 +38,8 @@ data class Settings(
     val ffmpegPath: String = "",
     val spDc: String = "",
     val themeMode: String = "system",
+    val seedColor: Long = 0xFF415F76,
+    val paletteStyle: Int = 0,
     val artworkColors: Boolean = true,
     val updateFrequency: String = "Daily",
     val lastDependencyUpdate: Long = 0L,

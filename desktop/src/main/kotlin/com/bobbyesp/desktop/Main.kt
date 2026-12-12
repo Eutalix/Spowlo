@@ -72,7 +72,11 @@ import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
 import com.bobbyesp.spowlo.utils.UrlValidator
 import com.bobbyesp.spowlo.utils.toSpotifySong
 import java.awt.datatransfer.DataFlavor
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val navigator = Navigator()
 
@@ -129,6 +133,15 @@ private fun SpowloApp(
     val scope = rememberCoroutineScope()
     val search = remember { SearchState() }
     val settings by SettingsStore.state.collectAsState()
+    val songs = remember(library, settings.downloadDir) { library.inRoot(File(settings.downloadDir)) }
+
+    LaunchedEffect(settings.downloadDir) {
+        val root = File(settings.downloadDir)
+        delay(500)
+        if (root.isDirectory) {
+            withContext(Dispatchers.IO) { runCatching { LibraryImporter.importExistingFiles(root) } }
+        }
+    }
     val railFraction by animateFloatAsState(
         targetValue = if (navigator.current.isDetailPage) 0f else 1f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -251,6 +264,8 @@ private fun SpowloApp(
             "dark" -> true
             else -> isSystemInDarkTheme()
         },
+        seedColor = settings.seedColor,
+        paletteStyle = settings.paletteStyle,
     ) {
         Surface(
             Modifier
@@ -304,7 +319,7 @@ private fun SpowloApp(
                                         onCancel = manager::cancel,
                                         onRedownload = { manager.enqueueRedownload(it) },
                                         tasks = tasks,
-                                        songs = library,
+                                        songs = songs,
                                         onOpenQueue = { navigator.select(Screen.Queue) },
                                         onOpenLink = onOpenLink,
                                         onOpenAlbum = { navigator.open(Screen.Album(it)) },
@@ -330,13 +345,13 @@ private fun SpowloApp(
                                     onDownloadSongs = onDownloadSongs,
                                     onRedownload = { manager.enqueueRedownload(it) },
                                     tasks = tasks,
-                                    songs = library,
+                                    songs = songs,
                                 )
 
                                 Screen.Queue -> Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
                                     DownloadsPage(
                                         tasks = tasks,
-                                        songs = library,
+                                        songs = songs,
                                         onCancel = manager::cancel,
                                         onRestart = manager::restart,
                                         onRedownload = { manager.enqueueRedownload(it) },
@@ -369,7 +384,7 @@ private fun SpowloApp(
                                     onDownloadSongs = onDownloadSongs,
                                     onCancel = manager::cancel,
                                     onRedownload = { manager.enqueueRedownload(it) },
-                                    songs = library,
+                                    songs = songs,
                                     tasks = tasks,
                                 )
 
@@ -381,7 +396,7 @@ private fun SpowloApp(
                                     onDownloadSongs = onDownloadSongs,
                                     onCancel = manager::cancel,
                                     onRedownload = { manager.enqueueRedownload(it) },
-                                    songs = library,
+                                    songs = songs,
                                     tasks = tasks,
                                 )
 
@@ -394,7 +409,7 @@ private fun SpowloApp(
                                     onDownloadSongs = onDownloadSongs,
                                     onCancel = manager::cancel,
                                     onRedownload = { manager.enqueueRedownload(it) },
-                                    songs = library,
+                                    songs = songs,
                                     tasks = tasks,
                                 )
 
@@ -406,7 +421,7 @@ private fun SpowloApp(
                                     onDownload = onDownload,
                                     onCancel = manager::cancel,
                                     onRedownload = { manager.enqueueRedownload(it) },
-                                    songs = library,
+                                    songs = songs,
                                     tasks = tasks,
                                 )
                             }
