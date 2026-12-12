@@ -194,11 +194,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                 fail(task.id, desktopString(Res.string.download_no_spotify_match))
                 return
             }
-            val songs = when {
-                task.songs.isNotEmpty() -> task.songs
+            val resolved = when {
+                task.songs.isNotEmpty() ->
+                    ResolvedSongs(task.songs, task.title.takeIf { task.songs.size > 1 })
                 task.kind == Kind.NORMAL -> resolveSongs(task.url)
-                else -> listOf(resolvedTrack!!.toSpotifySong())
+                else -> ResolvedSongs(listOf(resolvedTrack!!.toSpotifySong()), null)
             }
+            val songs = resolved.songs
             if (songs.isEmpty()) {
                 if (task.kind == Kind.NORMAL) fail(task.id, desktopString(Res.string.download_no_tracks))
                 return
@@ -234,7 +236,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
             val first = runCatching {
                 runtime.execute(
-                    request = buildRequest(settings, metadataFile, task, dontFilter = settings.dontFilter),
+                    request = buildRequest(
+                        settings,
+                        metadataFile,
+                        task,
+                        dontFilter = settings.dontFilter,
+                        collectionName = resolved.collectionName,
+                    ),
                     processId = task.id,
                     callback = { progress, eta, line -> onLine(task.id, progress, eta, line) },
                 )
@@ -247,7 +255,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                 onLine(task.id, 0f, 0L, desktopString(Res.string.retrying_without_filter))
                 runCatching {
                     runtime.execute(
-                        request = buildRequest(settings, metadataFile, task, dontFilter = true),
+                        request = buildRequest(
+                            settings,
+                            metadataFile,
+                            task,
+                            dontFilter = true,
+                            collectionName = resolved.collectionName,
+                        ),
                         processId = task.id,
                         callback = { progress, eta, line -> onLine(task.id, progress, eta, line) },
                     )
@@ -265,7 +279,9 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                         collectFiles(settings.downloadRoot(), startedAt)
                     }
                     when (task.kind) {
-                        Kind.NORMAL -> recordDownloads(songs, files, console)
+                        Kind.NORMAL -> if (!settings.incognito) {
+                            recordDownloads(songs, files, console)
+                        }
                         Kind.REDOWNLOAD -> libraryEntry?.let { entry ->
                             val updated = resolvedTrack?.let { entry.withTrackFields(it) } ?: entry
                             LibraryStore.update(
@@ -317,15 +333,22 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         }
     }
 
-    private suspend fun resolveSongs(url: String): List<SpotifySong> = when (UrlValidator.classify(url)) {
+    private data class ResolvedSongs(val songs: List<SpotifySong>, val collectionName: String?)
+
+    private suspend fun resolveSongs(url: String): ResolvedSongs = when (UrlValidator.classify(url)) {
         UrlValidator.Type.SpotifyTrack ->
-            SpotifyMetadataFetcher.fetchTrackFromUrl(url)?.let { listOf(it.toSpotifySong()) }.orEmpty()
+            ResolvedSongs(
+                SpotifyMetadataFetcher.fetchTrackFromUrl(url)?.let { listOf(it.toSpotifySong()) }.orEmpty(),
+                null,
+            )
 
         UrlValidator.Type.SpotifyAlbum,
         UrlValidator.Type.SpotifyPlaylist ->
-            SpotifyMetadataFetcher.fetchCollectionFromUrl(url)?.songs.orEmpty()
+            SpotifyMetadataFetcher.fetchCollectionFromUrl(url)?.let {
+                ResolvedSongs(it.songs, it.name)
+            } ?: ResolvedSongs(emptyList(), null)
 
-        else -> emptyList()
+        else -> ResolvedSongs(emptyList(), null)
     }
 
     private fun buildRequest(
@@ -333,11 +356,12 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         metadataFile: File,
         task: Task,
         dontFilter: Boolean,
+        collectionName: String?,
     ): SpotDLRequest {
         val root = settings.downloadRoot()
         val inPlace = task.kind != Kind.NORMAL && task.targetPath.isNotBlank()
         val template = if (inPlace) inPlaceTemplate(root, task.targetPath) else
-            File(root, settings.outputTemplate()).absolutePath
+            File(root, settings.outputTemplate(collectionName)).absolutePath
         val format = if (inPlace) File(task.targetPath).extension.ifBlank { settings.audioFormat } else
             settings.audioFormat
         return SpotDLRequest().apply {
@@ -346,7 +370,11 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             addOption("--format", format)
             if (task.kind == Kind.REDOWNLOAD) addOption("--overwrite", "force")
             if (task.kind == Kind.METADATA) addOption("--overwrite", "metadata")
-            addOption("--bitrate", settings.bitrate)
+            if (settings.preserveOriginalAudio) {
+                addOption("--bitrate", "disable")
+            } else {
+                addOption("--bitrate", settings.bitrate)
+            }
             addOption("--threads", settings.threads)
             if (settings.proxy.isNotBlank()) addOption("--proxy", settings.proxy)
             if (
@@ -357,6 +385,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                 addOption("--cookie-file", settings.cookiesFile)
             }
             if (dontFilter) addOption("--dont-filter-results")
+            if (settings.useYtMetadata) addOption("--ytm-data")
 
             if (!settings.downloadLyrics) {
                 addOption("--lyrics")
@@ -373,7 +402,10 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             if (settings.skipExplicit) addOption("--skip-explicit")
             if (settings.generateLrc) addOption("--generate-lrc")
             if (settings.skipAlbumArt) addOption("--skip-album-art")
-            if (settings.playlistNumbering) addOption("--playlist-numbering")
+            if (settings.playlistNumbering) {
+                addOption("--playlist-numbering")
+                if (settings.playlistRetainTrackCover) addOption("--playlist-retain-track-cover")
+            }
 
             if (settings.audioProviders.isNotEmpty()) {
                 addOption("--audio")

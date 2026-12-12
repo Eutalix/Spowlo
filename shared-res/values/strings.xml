@@ -39,6 +39,8 @@
     <string name="battery_configuration_desc">Allow Spowlo to run in the background so downloads keep working.</string>
     <string name="battery_configuration">Battery configuration</string>
     <string name="general">General</string>
+    <string name="accounts">Accounts</string>
+    <string name="advanced">Advanced</string>
     <string name="appearance">Appearance</string>
     <string name="appearance_settings">Change how the app looks</string>
     <string name="about">About</string>

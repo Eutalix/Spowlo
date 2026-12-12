@@ -29,6 +29,10 @@ data class Settings(
     val generateLrc: Boolean = false,
     val skipAlbumArt: Boolean = false,
     val playlistNumbering: Boolean = false,
+    val playlistRetainTrackCover: Boolean = false,
+    val splitByPlaylist: Boolean = false,
+    val preserveOriginalAudio: Boolean = false,
+    val useYtMetadata: Boolean = false,
     val sponsorBlock: Boolean = false,
     val onlyVerifiedResults: Boolean = false,
     val skipExplicit: Boolean = false,
@@ -79,8 +83,19 @@ object SettingsStore {
     }.getOrDefault(Settings())
 }
 
-fun Settings.outputTemplate(): String =
-    (if (splitByMainArtist) "{artist}/" else "") + outputFormat
+fun Settings.outputTemplate(collectionName: String? = null): String = buildString {
+    if (splitByPlaylist && !collectionName.isNullOrBlank()) {
+        append(collectionName.toPathSegment())
+        append('/')
+    }
+    if (splitByMainArtist) append("{artist}/")
+    append(outputFormat)
+}
+
+private fun String.toPathSegment(): String {
+    val cleaned = replace(Regex("[\\\\/:*?\"<>|]"), "-").trim()
+    return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "Playlist" else cleaned
+}
 
 fun Settings.dependencyUpdateDue(now: Long = System.currentTimeMillis()): Boolean {
     val interval = when (updateFrequency) {
