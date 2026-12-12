@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +55,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 enum class SearchTab(val label: String) {
@@ -79,23 +82,81 @@ sealed interface SearchUiState {
 
 /** Kept above the navigation stack so the query and results survive a trip to a metadata page. */
 class SearchState {
+    var input by mutableStateOf("")
+    var active by mutableStateOf(false)
     var query by mutableStateOf("")
     var tab by mutableStateOf(SearchTab.All)
     var reload by mutableIntStateOf(0)
     val listState = LazyListState()
     internal var results by mutableStateOf<SearchUiState>(SearchUiState.Idle)
     internal var loadedKey: String? = null
+
+    internal val albumTrackCounts = mutableStateMapOf<String, Int>()
+    internal val artistFollowers = mutableStateMapOf<String, Int>()
+    internal val playlistStats = mutableStateMapOf<String, SpotifyWebApi.PlaylistStats>()
+    private val albumLoading = mutableSetOf<String>()
+    private val artistLoading = mutableSetOf<String>()
+    private val playlistLoading = mutableSetOf<String>()
+    private val loadSemaphore = Semaphore(4)
+
+    suspend fun loadAlbumTrackCount(albumId: String) {
+        if (albumId.isBlank() || albumTrackCounts.containsKey(albumId) || !albumLoading.add(albumId)) return
+        try {
+            val count = runCatching {
+                loadSemaphore.withPermit {
+                    withContext(Dispatchers.IO) {
+                        SpotifyWebApi.getAlbumTracks(albumId, 1, 0).total
+                    }
+                }
+            }.getOrDefault(0)
+            if (count > 0) albumTrackCounts[albumId] = count
+        } finally {
+            albumLoading.remove(albumId)
+        }
+    }
+
+    suspend fun loadArtistFollowers(artistId: String) {
+        if (artistId.isBlank() || artistFollowers.containsKey(artistId) || !artistLoading.add(artistId)) return
+        try {
+            val count = runCatching {
+                loadSemaphore.withPermit {
+                    withContext(Dispatchers.IO) {
+                        SpotifyWebApi.getArtist(artistId).followers.total ?: 0
+                    }
+                }
+            }.getOrDefault(0)
+            if (count > 0) artistFollowers[artistId] = count
+        } finally {
+            artistLoading.remove(artistId)
+        }
+    }
+
+    suspend fun loadPlaylistStats(playlistId: String) {
+        if (playlistId.isBlank() || playlistStats.containsKey(playlistId) || !playlistLoading.add(playlistId)) return
+        try {
+            val stats = runCatching {
+                loadSemaphore.withPermit {
+                    withContext(Dispatchers.IO) { SpotifyWebApi.getPlaylistStats(playlistId) }
+                }
+            }.getOrNull()
+            if (stats != null) playlistStats[playlistId] = stats
+        } finally {
+            playlistLoading.remove(playlistId)
+        }
+    }
 }
 
 @Composable
-fun SearchPage(
+fun SearchContent(
     search: SearchState,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onOpenTrack: (String) -> Unit,
     onDownload: (String) -> Unit,
+    onRedownload: (DownloadedSong) -> Unit,
     tasks: List<DownloadManager.Task>,
+    songs: List<DownloadedSong>,
     modifier: Modifier = Modifier,
 ) {
     val query = search.query
@@ -125,25 +186,6 @@ fun SearchPage(
     }
 
     Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { search.query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-            singleLine = true,
-            placeholder = { Text("Search Spotify for songs, albums, artists or playlists") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { search.query = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search.reload++ }),
-            shape = MaterialTheme.shapes.extraLarge,
-        )
-
         SearchTabs(selected = tab, onSelect = { search.tab = it })
 
         when (val current = search.results) {
@@ -165,6 +207,7 @@ fun SearchPage(
 
             is SearchUiState.Loaded -> SearchResults(
                 state = current,
+                search = search,
                 listState = search.listState,
                 tab = tab,
                 onSelectTab = { search.tab = it },
@@ -173,6 +216,8 @@ fun SearchPage(
                 onOpenPlaylist = onOpenPlaylist,
                 onOpenTrack = onOpenTrack,
                 onDownload = onDownload,
+                onRedownload = onRedownload,
+                songs = songs,
                 taskFor = taskFor,
             )
         }
@@ -248,6 +293,7 @@ private fun SearchTabs(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
 @Composable
 private fun SearchResults(
     state: SearchUiState.Loaded,
+    search: SearchState,
     listState: LazyListState,
     tab: SearchTab,
     onSelectTab: (SearchTab) -> Unit,
@@ -256,6 +302,8 @@ private fun SearchResults(
     onOpenPlaylist: (String) -> Unit,
     onOpenTrack: (String) -> Unit,
     onDownload: (String) -> Unit,
+    onRedownload: (DownloadedSong) -> Unit,
+    songs: List<DownloadedSong>,
     taskFor: (String) -> DownloadManager.Task?,
 ) {
     val total = state.tracks.size + state.albums.size + state.artists.size + state.playlists.size
@@ -302,6 +350,9 @@ private fun SearchResults(
                     explicit = track.explicit,
                     artworkUrl = track.album.images.firstOrNull()?.url,
                     download = taskFor(url),
+                    downloaded = songs.findDownloaded(url),
+                    spotifyUrl = url,
+                    onRedownload = onRedownload,
                     onOpen = { onOpenTrack(track.id) },
                     onDownload = { onDownload(url) },
                 )
@@ -317,14 +368,19 @@ private fun SearchResults(
                 )
             }
             items(state.albums, key = { "album-${it.id}" }) { album ->
+                LaunchedEffect(album.id) {
+                    delay(300)
+                    search.loadAlbumTrackCount(album.id)
+                }
+                val count = search.albumTrackCounts[album.id] ?: album.totalTracks ?: 0
                 CollectionRow(
                     imageUrl = album.images.firstOrNull()?.url,
                     title = album.name,
-                    subtitle = buildString {
-                        append(album.artists.joinToString(", ") { it.name })
-                        append(" · Album")
-                        album.totalTracks?.let { append(" · $it songs") }
-                    },
+                    subtitle = listOfNotNull(
+                        album.artists.joinToString(", ") { it.name }.ifBlank { null },
+                        "Album",
+                        count.takeIf { it > 0 }?.let { "$it songs" },
+                    ).joinToString(" · "),
                     onClick = { onOpenAlbum(album.id) },
                 )
             }
@@ -339,13 +395,18 @@ private fun SearchResults(
                 )
             }
             items(state.artists, key = { "artist-${it.id}" }) { artist ->
+                LaunchedEffect(artist.id) {
+                    delay(600)
+                    search.loadArtistFollowers(artist.id)
+                }
+                val followers = search.artistFollowers[artist.id] ?: artist.followers.total ?: 0
                 CollectionRow(
                     imageUrl = artist.images.firstOrNull()?.url,
                     title = artist.name,
-                    subtitle = buildString {
-                        append("Artist")
-                        artist.followers.total?.let { append(" · ${formatCount(it)} followers") }
-                    },
+                    subtitle = listOfNotNull(
+                        "Artist",
+                        followers.takeIf { it > 0 }?.let { "${formatCount(it)} followers" },
+                    ).joinToString(" · "),
                     circular = true,
                     onClick = { onOpenArtist(artist.id) },
                 )
@@ -361,10 +422,21 @@ private fun SearchResults(
                 )
             }
             items(state.playlists, key = { "playlist-${it.id}" }) { playlist ->
+                LaunchedEffect(playlist.id) {
+                    delay(300)
+                    search.loadPlaylistStats(playlist.id)
+                }
+                val stats = search.playlistStats[playlist.id]
+                val songs = stats?.songCount?.takeIf { it > 0 } ?: playlist.tracks.total
+                val followers = stats?.followers ?: 0
                 CollectionRow(
                     imageUrl = playlist.images.firstOrNull()?.url,
                     title = playlist.name,
-                    subtitle = "Playlist · ${playlist.owner?.displayName.orEmpty()}".trimEnd(' ', '·'),
+                    subtitle = listOfNotNull(
+                        playlist.owner?.displayName.orEmpty().ifBlank { null },
+                        songs.takeIf { it > 0 }?.let { "$it songs" },
+                        followers.takeIf { it > 0 }?.let { "${formatCount(it)} followers" },
+                    ).joinToString(" · "),
                     onClick = { onOpenPlaylist(playlist.id) },
                 )
             }

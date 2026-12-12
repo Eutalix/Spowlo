@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 
 sealed interface Screen {
     data object Download : Screen
-    data object Search : Screen
     data object Library : Screen
     data object LikedSongs : Screen
     data object Queue : Screen

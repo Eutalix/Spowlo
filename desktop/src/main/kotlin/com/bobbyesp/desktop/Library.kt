@@ -3,6 +3,7 @@ package com.bobbyesp.desktop
 import com.adamratzman.spotify.models.Track
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebApi
 import com.bobbyesp.spowlo.utils.SpotifyMetadataFetcher
+import com.bobbyesp.spowlo.utils.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,15 @@ data class DownloadedSong(
     val file: File get() = File(songPath)
 
     fun exists(): Boolean = songPath.isNotBlank() && file.isFile
+}
+
+/** Matches a Spotify track URL against the library, ignoring tracking parameters. */
+fun List<DownloadedSong>.findDownloaded(url: String): DownloadedSong? {
+    val target = UrlValidator.parseSpotifyLink(url) ?: return null
+    return firstOrNull { song ->
+        val link = UrlValidator.parseSpotifyLink(song.songUrl) ?: return@firstOrNull false
+        link.type == target.type && link.id == target.id
+    }
 }
 
 object LibraryStore {

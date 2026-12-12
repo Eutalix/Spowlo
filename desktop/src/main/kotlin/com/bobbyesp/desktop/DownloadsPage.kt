@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,7 +100,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -179,6 +187,7 @@ fun DownloadsPage(
 
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val pageFocus = remember { FocusRequester() }
 
     val sizes by produceState<Map<Long, Long>>(emptyMap(), songs) {
         value = withContext(Dispatchers.IO) {
@@ -251,6 +260,10 @@ fun DownloadsPage(
         selected = emptySet()
     }
 
+    LaunchedEffect(selecting) {
+        if (selecting) pageFocus.requestFocus()
+    }
+
     val selectedSongs = songs.filter { it.id in selected }
 
     val importFiles: () -> Unit = {
@@ -312,7 +325,20 @@ fun DownloadsPage(
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(pageFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (selecting && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    closeSelection()
+                    true
+                } else {
+                    false
+                }
+            },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             if (selecting) {
                 IconButton(onClick = closeSelection) { Icon(Icons.Outlined.Close, contentDescription = "Close") }
@@ -522,7 +548,7 @@ fun DownloadsPage(
 
     if (showDelete) {
         val count = pendingDelete.size
-        val single = songs.firstOrNull { it.id == pendingDelete.firstOrNull() }
+        val single = if (count == 1) songs.firstOrNull { it.id == pendingDelete.first() } else null
         val title = when {
             single != null -> "Delete ${single.songName}?"
             count == 1 -> "Delete this file?"

@@ -38,11 +38,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -54,7 +59,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -66,6 +73,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -223,6 +232,9 @@ fun TrackRow(
     explicit: Boolean = false,
     artworkUrl: String? = null,
     download: DownloadManager.Task? = null,
+    downloaded: DownloadedSong? = null,
+    spotifyUrl: String? = null,
+    onRedownload: ((DownloadedSong) -> Unit)? = null,
     onOpen: () -> Unit,
     onDownload: (() -> Unit)? = null,
 ) {
@@ -301,8 +313,75 @@ fun TrackRow(
                 modifier = Modifier.padding(start = 10.dp, end = 6.dp),
             )
         }
-        if (onDownload != null) {
-            DownloadAction(download = download, onClick = onDownload)
+        val saved = downloaded?.takeIf { it.exists() }
+        when {
+            saved != null -> DownloadedTrackAction(saved, onRedownload)
+            onDownload != null -> DownloadAction(download = download, onClick = onDownload)
+        }
+        if (spotifyUrl != null) {
+            TrackRowMenu(spotifyUrl)
+        }
+    }
+}
+
+@Composable
+private fun DownloadedTrackAction(
+    song: DownloadedSong,
+    onRedownload: ((DownloadedSong) -> Unit)?,
+) {
+    var confirm by remember { mutableStateOf(false) }
+    IconButton(onClick = { if (onRedownload != null) confirm = true }) {
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = "Downloaded",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    if (confirm) {
+        ActionDialog(
+            onDismissRequest = { confirm = false },
+            icon = Icons.Outlined.Refresh,
+            title = "Redownload ${song.songName}?",
+            supportingText = "The existing file will be replaced with a fresh download.",
+            confirmText = "Redownload",
+            onConfirm = {
+                confirm = false
+                onRedownload?.invoke(song)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TrackRowMenu(spotifyUrl: String) {
+    val clipboard = LocalClipboardManager.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Outlined.MoreVert,
+                contentDescription = "More options",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DesktopMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Open in Spotify") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    openExternal(spotifyUrl)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Copy link") },
+                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    clipboard.setText(AnnotatedString(spotifyUrl))
+                },
+            )
         }
     }
 }

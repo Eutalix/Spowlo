@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
 
 private const val BACKDROP_FADE_PX = 640f
 
@@ -393,6 +395,25 @@ fun MetadataOverflowMenu(spotifyUrl: String) {
     }
 }
 
+/** Confirmation shown before enqueueing a large collection. */
+@Composable
+fun DownloadManyDialog(
+    count: Int,
+    durationMs: Long,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val bytes = remember(durationMs) { estimateDownloadBytes(durationMs) }
+    ActionDialog(
+        onDismissRequest = onDismiss,
+        icon = Icons.Outlined.Download,
+        title = "Download $count songs?",
+        supportingText = if (bytes > 0) "About ${formatBytes(bytes)}" else "",
+        confirmText = "Download",
+        onConfirm = onConfirm,
+    )
+}
+
 /** Wide button under the hero plus the rough size estimate, matching the Android download row. */
 @Composable
 fun CollectionDownloadActions(
@@ -400,44 +421,109 @@ fun CollectionDownloadActions(
     url: String,
     durationMs: Long,
     tasks: List<DownloadManager.Task>,
-    onDownload: (String) -> Unit,
+    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadKey: String = url,
+    onCancel: (() -> Unit)? = null,
+    allDownloaded: Boolean = false,
+    preparing: Boolean = false,
 ) {
-    val task = tasks.firstOrNull { it.url == url && it.status != DownloadManager.Status.CANCELED }
+    val task = tasks.lastOrNull {
+        it.url == downloadKey && it.status != DownloadManager.Status.CANCELED
+    }
+    val active = task?.status == DownloadManager.Status.QUEUED ||
+        task?.status == DownloadManager.Status.FETCHING ||
+        task?.status == DownloadManager.Status.DOWNLOADING
     val estimate = remember(durationMs) { estimateDownloadBytes(durationMs) }
     val free = remember(durationMs) { freeDiskBytes() }
+    val needsSpace = !allDownloaded && estimate > 0 && free > 0 && estimate > free
+    var confirmSpace by remember { mutableStateOf(false) }
+
+    val start: () -> Unit = {
+        if (needsSpace) confirmSpace = true else onDownload()
+    }
+
     Column(modifier) {
-        Button(
-            onClick = { onDownload(url) },
-            enabled = task == null,
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) {
-            when (task?.status) {
-                DownloadManager.Status.QUEUED,
-                DownloadManager.Status.FETCHING,
-                DownloadManager.Status.DOWNLOADING,
-                -> {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (task.status == DownloadManager.Status.FETCHING) "Fetching metadata" else "Downloading")
-                }
+        if (allDownloaded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("All songs are in your library", style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = start,
+                    enabled = !active && !preparing,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                ) {
+                    when {
+                        preparing -> {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Checking for missing songs")
+                        }
 
-                DownloadManager.Status.DONE -> {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(label)
-                }
+                        task?.status == DownloadManager.Status.DONE -> {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(label)
+                        }
 
-                else -> {
-                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                        active -> {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                when (task?.status) {
+                                    DownloadManager.Status.QUEUED -> "Queued"
+                                    DownloadManager.Status.FETCHING -> "Fetching metadata"
+                                    else -> {
+                                        val percent = ((task?.progress ?: 0f) * 100).roundToInt()
+                                        if (percent > 0) "Downloading $percent%" else "Downloading"
+                                    }
+                                }
+                            )
+                        }
+
+                        else -> {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (task?.status == DownloadManager.Status.ERROR) "Retry download" else label,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
+                if (active && onCancel != null) {
                     Spacer(Modifier.width(10.dp))
-                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = onCancel) { Text("Cancel") }
                 }
             }
         }
-        if (estimate > 0) {
+        if (task?.status == DownloadManager.Status.ERROR && task.error.isNotBlank()) {
+            Text(
+                text = task.error.lineSequence().firstOrNull().orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (estimate > 0 && !allDownloaded) {
             Text(
                 text = if (free > 0) {
                     "≈ ${formatBytes(estimate)} · ${formatBytes(free)} free"
@@ -445,9 +531,24 @@ fun CollectionDownloadActions(
                     "≈ ${formatBytes(estimate)}"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (needsSpace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+    }
+
+    if (confirmSpace) {
+        ActionDialog(
+            onDismissRequest = { confirmSpace = false },
+            icon = Icons.Outlined.Download,
+            title = "Not enough space?",
+            supportingText = "The download needs about ${formatBytes(estimate)}, " +
+                "but only ${formatBytes(free)} is free. You can start it anyway.",
+            confirmText = "Download anyway",
+            onConfirm = {
+                confirmSpace = false
+                onDownload()
+            },
+        )
     }
 }

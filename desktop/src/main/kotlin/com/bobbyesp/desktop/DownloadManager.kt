@@ -69,11 +69,11 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         return task.id
     }
 
-    fun enqueueCollection(name: String, songs: List<SpotifySong>): String? {
+    fun enqueueCollection(name: String, songs: List<SpotifySong>, sourceUrl: String = ""): String? {
         if (songs.isEmpty()) return null
         val task = Task(
             id = UUID.randomUUID().toString(),
-            url = "spotify:collection:${UUID.randomUUID()}",
+            url = sourceUrl.ifBlank { "spotify:collection:${UUID.randomUUID()}" },
             title = name,
             subtitle = "${songs.size} songs",
             artworkUrl = songs.firstNotNullOfOrNull { it.cover_url.takeIf(String::isNotBlank) }.orEmpty(),

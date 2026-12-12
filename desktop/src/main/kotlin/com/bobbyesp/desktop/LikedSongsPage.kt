@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserApi
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
+import com.bobbyesp.spowlo.utils.toSpotifySong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,8 +52,10 @@ fun LikedSongsPage(
     onBack: () -> Unit,
     onOpenTrack: (String) -> Unit,
     onDownload: (String) -> Unit,
-    onDownloadMany: (List<UserTrack>) -> Unit,
+    onDownloadSongs: (String, List<com.bobbyesp.library.domain.model.SpotifySong>, String) -> Unit,
+    onRedownload: (DownloadedSong) -> Unit,
     tasks: List<DownloadManager.Task>,
+    songs: List<DownloadedSong>,
 ) {
     val tracks = remember { mutableStateListOf<UserTrack>() }
     var total by remember { mutableIntStateOf(0) }
@@ -148,19 +152,34 @@ fun LikedSongsPage(
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
+                        val missing = tracks.filter { songs.findDownloaded(it.url) == null }
+                        val allDownloaded = tracks.isNotEmpty() && missing.isEmpty()
                         Button(
-                            onClick = { onDownloadMany(tracks.toList()) },
-                            enabled = tracks.isNotEmpty(),
+                            onClick = {
+                                onDownloadSongs(
+                                    "Liked Songs",
+                                    missing.map { it.toSpotifySong() },
+                                    "spotify:liked#missing",
+                                )
+                            },
+                            enabled = missing.isNotEmpty(),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) {
                             Icon(
-                                Icons.Outlined.Download,
+                                when {
+                                    allDownloaded -> Icons.Filled.CheckCircle
+                                    else -> Icons.Outlined.Download
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                "Download all (${tracks.size} songs)",
+                                when {
+                                    allDownloaded -> "All liked songs are in your library"
+                                    missing.size == tracks.size -> "Download all (${tracks.size} songs)"
+                                    else -> "Download missing (${missing.size})"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(start = 10.dp),
                             )
@@ -190,6 +209,9 @@ fun LikedSongsPage(
                         explicit = track.explicit,
                         artworkUrl = track.imageUrl.ifBlank { null },
                         download = tasks.firstOrNull { it.url == track.url },
+                        downloaded = songs.findDownloaded(track.url),
+                        spotifyUrl = track.url,
+                        onRedownload = onRedownload,
                         onOpen = { onOpenTrack(track.id) },
                         onDownload = { onDownload(track.url) },
                     )

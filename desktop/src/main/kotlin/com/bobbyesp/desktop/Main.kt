@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +57,7 @@ import com.bobbyesp.core.Log
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransport
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
+import com.bobbyesp.spowlo.utils.UrlValidator
 import com.bobbyesp.spowlo.utils.toSpotifySong
 import kotlinx.coroutines.launch
 
@@ -136,15 +137,31 @@ fun SpowloApp(navigator: Navigator) {
         }
     }
 
-    val onDownloadMany: (List<UserTrack>) -> Unit = { tracks ->
-        val id = manager.enqueueCollection("Liked Songs", tracks.map { it.toSpotifySong() })
-        scope.launch {
-            snackbar.showSnackbar(
-                if (id != null) "Added ${tracks.size} songs to the download queue"
-                else "Nothing to download"
-            )
+    val onOpenLink: (String) -> Unit = { url ->
+        val link = UrlValidator.parseSpotifyLink(url)
+        if (link == null) {
+            openExternal(url)
+        } else {
+            when (link.type) {
+                "track" -> navigator.open(Screen.Track(link.id))
+                "album" -> navigator.open(Screen.Album(link.id))
+                "playlist" -> navigator.open(Screen.Playlist(link.id))
+                "artist" -> navigator.open(Screen.Artist(link.id))
+                else -> openExternal(url)
+            }
         }
     }
+
+    val onDownloadSongs: (String, List<com.bobbyesp.library.domain.model.SpotifySong>, String) -> Unit =
+        { name, songs, sourceUrl ->
+            val id = manager.enqueueCollection(name, songs, sourceUrl)
+            scope.launch {
+                snackbar.showSnackbar(
+                    if (id != null) "Added ${songs.size} songs to the download queue"
+                    else "Nothing to download"
+                )
+            }
+        }
 
     LaunchedEffect(runtimeStatus.ready) {
         if (runtimeStatus.ready && !setupRunning && SettingsStore.value.dependencyUpdateDue()) {
@@ -170,7 +187,15 @@ fun SpowloApp(navigator: Navigator) {
                             .graphicsLayer { alpha = railFraction },
                     ) {
                         Box(Modifier.width(80.dp).fillMaxHeight()) {
-                            AppRail(navigator = navigator)
+                            AppRail(
+                                navigator = navigator,
+                                onHome = {
+                                    search.input = ""
+                                    search.query = ""
+                                    search.active = false
+                                    navigator.select(Screen.Download)
+                                },
+                            )
                         }
                     }
                 }
@@ -188,27 +213,23 @@ fun SpowloApp(navigator: Navigator) {
 
                         Box(Modifier.weight(1f)) {
                             when (val screen = navigator.current) {
-                                Screen.Download -> Box(Modifier.fillMaxSize().padding(20.dp)) {
+                                Screen.Download -> Box(Modifier.fillMaxSize()) {
                                     DownloadPage(
                                         runtimeReady = runtimeStatus.ready,
+                                        search = search,
                                         onEnqueue = onDownload,
+                                        onCancel = manager::cancel,
+                                        onRedownload = { manager.enqueueRedownload(it) },
                                         tasks = tasks,
                                         songs = library,
                                         onOpenQueue = { navigator.select(Screen.Queue) },
+                                        onOpenLink = onOpenLink,
+                                        onOpenAlbum = { navigator.open(Screen.Album(it)) },
+                                        onOpenArtist = { navigator.open(Screen.Artist(it)) },
+                                        onOpenPlaylist = { navigator.open(Screen.Playlist(it)) },
                                         onOpenTrack = { navigator.open(Screen.Track(it)) },
-                                        onSearch = { navigator.select(Screen.Search) },
                                     )
                                 }
-
-                                Screen.Search -> SearchPage(
-                                    search = search,
-                                    onOpenAlbum = { navigator.open(Screen.Album(it)) },
-                                    onOpenArtist = { navigator.open(Screen.Artist(it)) },
-                                    onOpenPlaylist = { navigator.open(Screen.Playlist(it)) },
-                                    onOpenTrack = { navigator.open(Screen.Track(it)) },
-                                    onDownload = onDownload,
-                                    tasks = tasks,
-                                )
 
                                 Screen.Library -> LibraryPage(
                                     onOpenPlaylist = { navigator.open(Screen.Playlist(it)) },
@@ -223,8 +244,10 @@ fun SpowloApp(navigator: Navigator) {
                                     onBack = { navigator.back() },
                                     onOpenTrack = { navigator.open(Screen.Track(it)) },
                                     onDownload = onDownload,
-                                    onDownloadMany = onDownloadMany,
+                                    onDownloadSongs = onDownloadSongs,
+                                    onRedownload = { manager.enqueueRedownload(it) },
                                     tasks = tasks,
+                                    songs = library,
                                 )
 
                                 Screen.Queue -> Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
@@ -250,6 +273,10 @@ fun SpowloApp(navigator: Navigator) {
                                     onOpenArtist = { navigator.open(Screen.Artist(it)) },
                                     onOpenTrack = { navigator.open(Screen.Track(it)) },
                                     onDownload = onDownload,
+                                    onDownloadSongs = onDownloadSongs,
+                                    onCancel = manager::cancel,
+                                    onRedownload = { manager.enqueueRedownload(it) },
+                                    songs = library,
                                     tasks = tasks,
                                 )
 
@@ -258,6 +285,10 @@ fun SpowloApp(navigator: Navigator) {
                                     onBack = { navigator.back() },
                                     onOpenTrack = { navigator.open(Screen.Track(it)) },
                                     onDownload = onDownload,
+                                    onDownloadSongs = onDownloadSongs,
+                                    onCancel = manager::cancel,
+                                    onRedownload = { manager.enqueueRedownload(it) },
+                                    songs = library,
                                     tasks = tasks,
                                 )
 
@@ -267,6 +298,10 @@ fun SpowloApp(navigator: Navigator) {
                                     onOpenAlbum = { navigator.open(Screen.Album(it)) },
                                     onOpenTrack = { navigator.open(Screen.Track(it)) },
                                     onDownload = onDownload,
+                                    onDownloadSongs = onDownloadSongs,
+                                    onCancel = manager::cancel,
+                                    onRedownload = { manager.enqueueRedownload(it) },
+                                    songs = library,
                                     tasks = tasks,
                                 )
 
@@ -276,6 +311,9 @@ fun SpowloApp(navigator: Navigator) {
                                     onOpenAlbum = { navigator.open(Screen.Album(it)) },
                                     onOpenArtist = { navigator.open(Screen.Artist(it)) },
                                     onDownload = onDownload,
+                                    onCancel = manager::cancel,
+                                    onRedownload = { manager.enqueueRedownload(it) },
+                                    songs = library,
                                     tasks = tasks,
                                 )
                             }
@@ -293,28 +331,25 @@ fun SpowloApp(navigator: Navigator) {
 }
 
 @Composable
-private fun AppRail(navigator: Navigator) {
+private fun AppRail(navigator: Navigator, onHome: () -> Unit) {
     NavigationRail(
         header = {
             Image(
                 painter = painterResource("icon.png"),
                 contentDescription = "Spowlo",
-                modifier = Modifier.padding(vertical = 10.dp).size(44.dp),
+                modifier = Modifier
+                    .padding(vertical = 10.dp)
+                    .size(44.dp)
+                    .clickable(onClick = onHome),
             )
         },
     ) {
         Spacer(Modifier.padding(top = 4.dp))
         RailItem(
             selected = navigator.root == Screen.Download,
-            onClick = { navigator.select(Screen.Download) },
-            icon = { Icon(Icons.Default.Download, contentDescription = null) },
-            label = "Download",
-        )
-        RailItem(
-            selected = navigator.root == Screen.Search,
-            onClick = { navigator.select(Screen.Search) },
-            icon = { Icon(Icons.Default.Search, contentDescription = null) },
-            label = "Search",
+            onClick = onHome,
+            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+            label = "Home",
         )
         RailItem(
             selected = navigator.root == Screen.Library,
