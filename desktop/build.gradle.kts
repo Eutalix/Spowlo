@@ -1,5 +1,10 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -77,6 +82,15 @@ compose.desktop {
     application {
         mainClass = "com.bobbyesp.desktop.MainKt"
 
+        buildTypes {
+            release {
+                proguard {
+                    isEnabled = true
+                    configurationFiles.from(project.file("proguard-desktop.pro"))
+                }
+            }
+        }
+
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
             packageName = "Spowlo"
@@ -84,12 +98,12 @@ compose.desktop {
             linux {
                 iconFile.set(project.file("src/main/resources/icon.png"))
             }
-            modules("java.sql", "jdk.security.auth")
+            modules("java.sql")
         }
     }
 }
 
-
+file("devtools.gradle.kts").takeIf { it.isFile }?.let { apply(from = it) }
 
 val appImageArch: String = when (val arch = System.getProperty("os.arch")) {
     "amd64", "x86_64" -> "x86_64"
@@ -97,12 +111,220 @@ val appImageArch: String = when (val arch = System.getProperty("os.arch")) {
     else -> arch
 }
 
+private fun qjsAssetName(): String? {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = when (System.getProperty("os.arch").lowercase()) {
+        "amd64", "x86_64" -> "x86_64"
+        "aarch64", "arm64" -> "aarch64"
+        else -> return null
+    }
+    return when {
+        os.contains("linux") -> "qjs-linux-$arch"
+        os.contains("mac") -> "qjs-darwin-" + if (arch == "aarch64") "arm64" else arch
+        os.contains("win") -> "qjs-windows-$arch.exe"
+        else -> null
+    }
+}
+
+val qjsAsset: String? = qjsAssetName()
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+    if (qjsAsset != null) {
+        from(layout.projectDirectory.file("qjs/$qjsAsset")) {
+            into("qjs")
+            rename { if (qjsAsset.endsWith(".exe")) "qjs.exe" else "qjs" }
+        }
+    }
+}
+
+private data class IconRef(val directory: String, val name: String)
+
+private val iconReference = Regex(
+    """Icons\.(AutoMirrored\.)?(Filled|Outlined|Rounded|Sharp|TwoTone|Default)\.([A-Za-z0-9_]+)"""
+)
+
+private fun referencedIcons(sourceDir: File): Set<IconRef> {
+    val refs = mutableSetOf<IconRef>()
+    sourceDir.walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .forEach { file ->
+            iconReference.findAll(file.readText()).forEach { match ->
+                val autoMirrored = match.groupValues[1].isNotEmpty()
+                val family = match.groupValues[2].lowercase().let {
+                    if (it == "default") "filled" else it
+                }
+                refs += IconRef(
+                    directory = if (autoMirrored) "automirrored/$family" else family,
+                    name = match.groupValues[3],
+                )
+            }
+        }
+    return refs
+}
+
+private fun filterJar(jar: File, keep: (String) -> Boolean) {
+    val temp = File(jar.parentFile, "${jar.name}.tmp")
+    ZipFile(jar).use { zip ->
+        ZipOutputStream(temp.outputStream().buffered()).use { out ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory || !keep(entry.name)) continue
+                val copy = ZipEntry(entry.name).apply {
+                    time = entry.time
+                    if (entry.method == ZipEntry.STORED) {
+                        method = ZipEntry.STORED
+                        size = entry.size
+                        compressedSize = entry.compressedSize
+                        crc = entry.crc
+                    }
+                }
+                out.putNextEntry(copy)
+                zip.getInputStream(entry).use { it.copyTo(out) }
+                out.closeEntry()
+            }
+        }
+    }
+    check(temp.isFile && temp.length() > 0) { "Failed to trim ${jar.name}" }
+    Files.move(temp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+}
+
+private fun sqliteNativePrefixes(): List<String> {
+    val os = System.getProperty("os.name").lowercase()
+    val directories = when {
+        os.contains("linux") -> listOf("Linux", "Linux-Musl")
+        os.contains("win") -> listOf("Windows")
+        os.contains("mac") -> listOf("Mac")
+        os.contains("freebsd") -> listOf("FreeBSD")
+        else -> return emptyList()
+    }
+    val arch = when (System.getProperty("os.arch").lowercase()) {
+        "amd64", "x86_64" -> "x86_64"
+        "aarch64", "arm64" -> "aarch64"
+        else -> null
+    }
+    return directories.map { directory ->
+        if (arch == null) "org/sqlite/native/$directory/" else "org/sqlite/native/$directory/$arch/"
+    }
+}
+
+private fun stripNativeLibraries(appDir: File, logger: org.gradle.api.logging.Logger) {
+    val os = System.getProperty("os.name").lowercase()
+    val command = when {
+        os.contains("linux") -> listOf("strip", "--strip-unneeded")
+        os.contains("mac") -> listOf("strip", "-x")
+        else -> return
+    }
+    var unavailable = false
+    appDir.walkTopDown()
+        .filter { it.isFile && (it.extension == "so" || it.extension == "dylib") }
+        .forEach { file ->
+            if (unavailable) return@forEach
+            val before = file.length()
+            try {
+                val process = ProcessBuilder(command + file.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().readText()
+                if (process.waitFor() != 0) {
+                    logger.warn("strip failed for ${file.name}: $output")
+                } else {
+                    val saved = before - file.length()
+                    if (saved > 0) logger.lifecycle("strip ${file.name}: -${saved / 1024} KiB")
+                }
+            } catch (error: java.io.IOException) {
+                logger.warn("strip not available, skipping native symbol trimming")
+                unavailable = true
+            }
+        }
+}
+
+private fun referencedIconClasses(appLib: File, sourceIcons: Set<IconRef>): Set<String> {
+    val pattern = Regex(
+        """androidx/compose/material/icons/((?:automirrored/)?(?:filled|outlined|rounded|sharp|twotone)/[A-Za-z0-9_]+Kt)"""
+    )
+    val refs = sourceIcons.mapTo(HashSet()) { "${it.directory}/${it.name}Kt" }
+    appLib.listFiles { file ->
+        file.isFile && file.extension == "jar" && !file.name.startsWith("material-icons-")
+    }?.forEach { jar ->
+        ZipFile(jar).use { zip ->
+            zip.entries().asSequence()
+                .filter { !it.isDirectory && it.name.endsWith(".class") }
+                .forEach { entry ->
+                    zip.getInputStream(entry).use { input ->
+                        val text = input.readBytes().toString(Charsets.ISO_8859_1)
+                        pattern.findAll(text).forEach { refs += it.groupValues[1] }
+                    }
+                }
+        }
+    }
+    return refs
+}
+
+private fun trimAppImage(appDir: File, icons: Set<IconRef>, logger: org.gradle.api.logging.Logger) {
+    val appLib = File(appDir, "lib/app")
+    check(appLib.isDirectory) { "Application lib directory missing: ${appLib.path}" }
+
+    val keepIcons = referencedIconClasses(appLib, icons)
+        .mapTo(HashSet()) { "androidx/compose/material/icons/$it.class" }
+    appLib.listFiles { file ->
+        file.isFile && file.name.startsWith("material-icons-") && file.extension == "jar"
+    }?.forEach { iconsJar ->
+        val before = iconsJar.length()
+        filterJar(iconsJar) { name ->
+            name == "META-INF/MANIFEST.MF" ||
+                name in keepIcons ||
+                name.startsWith("androidx/compose/material/icons/Icons")
+        }
+        logger.lifecycle("${iconsJar.name}: ${before / 1024} KiB -> ${iconsJar.length() / 1024} KiB")
+    }
+
+    appLib.listFiles { file -> file.isFile && file.name.startsWith("jna-platform-") }
+        ?.forEach { jar ->
+            jar.delete()
+            logger.lifecycle("removed ${jar.name}")
+        }
+
+    val sqliteJar = appLib.listFiles { file ->
+        file.isFile && file.name.startsWith("sqlite-jdbc-") && file.extension == "jar"
+    }?.singleOrNull()
+    if (sqliteJar == null) {
+        logger.warn("sqlite-jdbc jar not found, skipping native trim")
+    } else {
+        val prefixes = sqliteNativePrefixes()
+        if (prefixes.isNotEmpty()) {
+            val before = sqliteJar.length()
+            filterJar(sqliteJar) { name ->
+                !name.startsWith("org/sqlite/native/") || prefixes.any(name::startsWith)
+            }
+            logger.lifecycle("sqlite natives: ${before / 1024} KiB -> ${sqliteJar.length() / 1024} KiB")
+        }
+    }
+
+    stripNativeLibraries(appDir, logger)
+}
+
+val trimDistributable by tasks.registering {
+    group = "distribution"
+    description = "Removes unused icons, foreign sqlite natives and native symbols from the app image"
+    dependsOn("createReleaseDistributable")
+
+    val appDir = layout.buildDirectory.dir("compose/binaries/main-release/app/Spowlo")
+    val sourceDir = layout.projectDirectory.dir("src/main/kotlin")
+
+    doLast {
+        val dir = appDir.get().asFile
+        check(dir.isDirectory) { "App image missing: ${dir.path}" }
+        trimAppImage(dir, referencedIcons(sourceDir.asFile), logger)
+    }
+}
+
 val packageAppImage by tasks.registering {
     group = "distribution"
     description = "Packages the desktop app as a single-file AppImage"
-    dependsOn("createDistributable")
+    dependsOn("trimDistributable")
 
-    val appDir = layout.buildDirectory.dir("compose/binaries/main/app/Spowlo")
+    val appDir = layout.buildDirectory.dir("compose/binaries/main-release/app/Spowlo")
     val output = layout.buildDirectory.file(
         "compose/binaries/main/appimage/Spowlo-$desktopVersion-$gitCommitHash-$appImageArch.AppImage"
     )
@@ -144,7 +366,7 @@ val packageAppImage by tasks.registering {
         }
 
         val dist = appDir.get().asFile
-        require(dist.isDirectory) { "Run :desktop:createDistributable first" }
+        require(dist.isDirectory) { "Run :desktop:createReleaseDistributable first" }
         val work = layout.buildDirectory.dir("appimage").get().asFile
         val root = work.resolve("Spowlo.AppDir")
         root.deleteRecursively()

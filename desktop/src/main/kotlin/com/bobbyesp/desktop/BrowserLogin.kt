@@ -214,24 +214,14 @@ internal object BrowserDetector {
 internal object BrowserProfiles {
     private val home = File(System.getProperty("user.home"))
 
-    fun profile(browser: InstalledBrowser, service: String): File {
-        val base = if (browser.flatpakId != null) {
-            File(home, ".var/app/${browser.flatpakId}/spowlo/browser")
-        } else {
-            File(DesktopConfig.dataDir, "browser")
-        }
-        return File(base, "$service-${browser.family.name.lowercase()}")
-    }
+    fun profile(browser: InstalledBrowser, service: String): File =
+        File(baseDir(browser), "$service-${browser.family.name.lowercase()}")
 
     fun exists(browser: InstalledBrowser, service: String): Boolean =
         profile(browser, service).isDirectory
 
     fun clear(service: String) {
-        val bases = mutableListOf(File(DesktopConfig.dataDir, "browser"))
-        File(home, ".var/app").listFiles()?.forEach { app ->
-            File(app, "spowlo/browser").takeIf { it.isDirectory }?.let { bases += it }
-        }
-        bases.distinct().forEach { base ->
+        bases().forEach { base ->
             base.listFiles()
                 ?.filter { it.name.startsWith("$service-") }
                 ?.forEach { dir ->
@@ -239,6 +229,34 @@ internal object BrowserProfiles {
                     dir.deleteRecursively()
                 }
         }
+    }
+
+    fun pruneCaches() {
+        bases().forEach { base ->
+            base.listFiles()
+                ?.filter { it.isDirectory }
+                ?.forEach { dir ->
+                    BrowserCache.familyOf(dir)?.let { family ->
+                        BrowserCache.prepare(family, dir)
+                        BrowserCache.prune(family, dir)
+                    }
+                }
+        }
+    }
+
+    private fun baseDir(browser: InstalledBrowser): File =
+        if (browser.flatpakId != null) {
+            File(home, ".var/app/${browser.flatpakId}/spowlo/browser")
+        } else {
+            File(DesktopConfig.dataDir, "browser")
+        }
+
+    private fun bases(): List<File> {
+        val bases = mutableListOf(File(DesktopConfig.dataDir, "browser"))
+        File(home, ".var/app").listFiles()?.forEach { app ->
+            File(app, "spowlo/browser").takeIf { it.isDirectory }?.let { bases += it }
+        }
+        return bases.distinct()
     }
 }
 
@@ -392,6 +410,7 @@ private class BrowserProcess(
         killProfileProcesses(profile)
         profile.mkdirs()
         STALE_LOCKS.forEach { File(profile, it).delete() }
+        BrowserCache.prepare(browser.family, profile)
         val args = when (browser.family) {
             BrowserFamily.CHROMIUM -> buildList {
                 if (headless) {
@@ -400,6 +419,7 @@ private class BrowserProcess(
                     add("--disable-gpu")
                 }
                 add("--user-data-dir=${profile.absolutePath}")
+                add("--disk-cache-size=10485760")
                 add("--no-first-run")
                 add("--no-default-browser-check")
                 if (!headless) add("--new-window")
@@ -472,6 +492,7 @@ private class BrowserProcess(
                 }
             }
             killProfileProcesses(profile)
+            BrowserCache.prune(browser.family, profile)
         }
     }
 

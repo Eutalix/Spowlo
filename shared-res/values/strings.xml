@@ -635,7 +635,7 @@ These builds may be unstable. If you run into problems, let us know so we can im
     <string name="checking_spotify_session">Checking your Spotify session…</string>
     <string name="spotify_session_failed">That session did not work. Try signing in again.</string>
     <string name="opening_browser">Opening your browser…</string>
-    <string name="finish_browser_sign_in">Finish signing in the %1$s window, then close it.</string>
+    <string name="finish_browser_sign_in">Sign in on the %1$s window then close it.,</string>
     <string name="no_supported_browser">No supported browser was found.</string>
     <string name="browser_closed_before_session">The browser closed before a session was found.</string>
     <string name="sign_in_cancelled">Sign-in cancelled.</string>

@@ -12,12 +12,17 @@ object DesktopConfig {
     val configDir = File(xdg("XDG_CONFIG_HOME", ".config"), "spowlo")
     val cacheDir = File(xdg("XDG_CACHE_HOME", ".cache"), "spowlo")
 
+    private val isWindows = System.getProperty("os.name").lowercase().contains("win")
+
     val runtimeDir = File(dataDir, "runtime")
     val venvDir = File(runtimeDir, "venv")
-    val venvPython = File(venvDir, "bin/python")
+    val venvBin = File(venvDir, if (isWindows) "Scripts" else "bin")
+    val venvPython = File(venvBin, if (isWindows) "python.exe" else "python")
     val runnerFile = File(runtimeDir, "spowlo_runner.py")
+    val constraintsFile = File(runtimeDir, "constraints.txt")
 
     val spotdlHome = File(dataDir, "home")
+    val spotdlTempDir = File(spotdlHome, ".config/spotdl/temp")
     val tmpDir = File(cacheDir, "tmp")
     val metadataDir = File(cacheDir, "spotdl_meta")
 

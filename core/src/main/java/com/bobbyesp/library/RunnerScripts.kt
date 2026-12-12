@@ -489,4 +489,25 @@ object RunnerScripts {
                 def __init__(self, *args, **kwargs):
                     raise RuntimeError("SpotipyFree is unavailable, Spowlo resolves metadata natively.")
         """.trimIndent()
+
+    /** Import-only stand-in, the kanji reading tables aren't bundled. */
+    val PYKAKASI_SHIM = """
+
+            class _Kakasi:
+                def convert(self, text):
+                    return [
+                        {
+                            "orig": text,
+                            "kana": text,
+                            "hira": text,
+                            "hepburn": text,
+                            "kunrei": text,
+                            "passport": text,
+                        }
+                    ]
+
+
+            def kakasi(*args, **kwargs):
+                return _Kakasi()
+        """.trimIndent()
 }

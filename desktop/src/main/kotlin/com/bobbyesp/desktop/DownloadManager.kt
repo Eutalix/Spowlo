@@ -63,6 +63,10 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     private val running = LinkedHashMap<String, Job>()
     private val claimedFiles = _tasks.value.flatMapTo(HashSet()) { it.filePaths }
 
+    init {
+        SpotDLTemp.clear()
+    }
+
     fun enqueue(url: String): String? {
         if (!UrlValidator.isDownloadable(url)) return null
         val task = Task(id = UUID.randomUUID().toString(), url = UrlValidator.normalize(url))
@@ -154,6 +158,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                         synchronized(lock) {
                             running.remove(next.id)
                             dispatch()
+                            if (running.isEmpty()) SpotDLTemp.clear()
                         }
                     }
                 }
@@ -378,6 +383,12 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                 if ("Bandcamp" in settings.audioProviders) addOption("bandcamp")
                 if ("Piped" in settings.audioProviders) addOption("piped")
             }
+
+            if (settings.audioProviders.isEmpty() ||
+                settings.audioProviders.any { it in YOUTUBE_PROVIDERS }
+            ) {
+                runtime.jsRuntimeArgument()?.let { addOption("--yt-dlp-args", it) }
+            }
         }
     }
 
@@ -515,5 +526,6 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             "sign in to confirm|cookies are no longer valid",
             RegexOption.IGNORE_CASE,
         )
+        private val YOUTUBE_PROVIDERS = setOf("YouTube", "YouTube Music", "Piped")
     }
 }

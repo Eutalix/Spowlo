@@ -1,6 +1,7 @@
 package com.bobbyesp.desktop
 
 import com.adamratzman.spotify.models.Track
+import com.bobbyesp.core.Log
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebApi
 import com.bobbyesp.spowlo.utils.SpotifyMetadataFetcher
 import com.bobbyesp.spowlo.utils.UrlValidator
@@ -93,7 +94,25 @@ object LibraryStore {
     init {
         runCatching { Class.forName("org.sqlite.JDBC") }
         runCatching { refresh() }
+        runCatching { vacuumIfNeeded() }
     }
+
+    private fun vacuumIfNeeded() = synchronized(lock) {
+        val connection = db()
+        val pageCount = connection.pragmaLong("page_count")
+        val freelist = connection.pragmaLong("freelist_count")
+        val pageSize = connection.pragmaLong("page_size")
+        if (freelist * pageSize < 2L * 1024 * 1024 || freelist * 2 < pageCount) return
+        connection.createStatement().use { it.executeUpdate("VACUUM") }
+        Log.i("LibraryStore", "Vacuumed library database")
+    }
+
+    private fun Connection.pragmaLong(name: String): Long =
+        createStatement().use { statement ->
+            statement.executeQuery("PRAGMA $name").use { rows ->
+                if (rows.next()) rows.getLong(1) else 0L
+            }
+        }
 
     fun refresh() = synchronized(lock) {
         _songs.value = runCatching { queryAll() }.getOrDefault(emptyList())
@@ -334,6 +353,20 @@ object LibraryImporter {
     private fun spotifyTrackUrl(tag: Tag): String {
         val raw = tag.getFirst(URL).ifBlank { tag.getFirst(M4A_URL) }
         return SPOTIFY_TRACK_URL.find(raw)?.value.orEmpty()
+    }
+
+    fun pruneArtworkCache(maxAgeMs: Long = 60 * 60 * 1000L) {
+        val directory = File(DesktopConfig.cacheDir, "imported-artwork")
+        if (!directory.isDirectory) return
+        val referenced = LibraryStore.songs.value
+            .map { it.thumbnailUrl.substringAfterLast('/') }
+            .toHashSet()
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        directory.listFiles()?.forEach { file ->
+            if (file.name !in referenced && file.lastModified() < cutoff) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private fun cacheArtwork(file: File, artwork: Artwork?): String {

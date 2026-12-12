@@ -11,8 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 
 class SpotDLRuntime {
 
@@ -24,6 +27,41 @@ class SpotDLRuntime {
     )
 
     private val processes: MutableMap<String, Process> = Collections.synchronizedMap(ConcurrentHashMap())
+    private val isWindows = System.getProperty("os.name").lowercase().contains("win")
+    private val trimMarker = File(DesktopConfig.runtimeDir, "trim.version")
+    private val trimLock = ReentrantLock()
+    private val trimDone = trimLock.newCondition()
+
+    @Volatile
+    private var trimming = false
+
+    fun needsTrim(): Boolean =
+        trimMarker.takeIf { it.isFile }?.readText()?.trim() != TRIM_VERSION
+
+    fun trimIfNeeded(onLine: (String) -> Unit) {
+        if (!needsTrim()) return
+        val python = DesktopConfig.venvPython.takeIf { it.canExecute() } ?: return
+
+        trimLock.lock()
+        try {
+            if (!needsTrim()) return
+            trimming = true
+        } finally {
+            trimLock.unlock()
+        }
+
+        try {
+            PythonRuntimeTrimmer.writeConstraints(DesktopConfig.constraintsFile)
+            if (PythonRuntimeTrimmer.trim(python, DesktopConfig.constraintsFile, onLine)) {
+                trimMarker.writeText(TRIM_VERSION)
+            }
+        } finally {
+            trimLock.lock()
+            trimming = false
+            trimDone.signalAll()
+            trimLock.unlock()
+        }
+    }
 
     fun status(): Status {
         val python = DesktopConfig.venvPython.takeIf { it.canExecute() }
@@ -37,6 +75,35 @@ class SpotDLRuntime {
             else -> "Ready"
         }
         return Status(ready, python?.absolutePath, ffmpeg?.absolutePath, detail)
+    }
+
+    fun jsRuntimeArgument(): String? {
+        val bundled = bundledJsRuntime()
+        if (bundled != null) {
+            return "--js-runtimes quickjs:\"${bundled.absolutePath}\""
+        }
+        val name = listOf("deno", "node", "bun")
+            .firstOrNull { findOnPath(if (isWindows) "$it.exe" else it) != null }
+            ?: return null
+        return "--js-runtimes $name"
+    }
+
+    private fun bundledJsRuntime(): File? {
+        val name = if (isWindows) "qjs.exe" else "qjs"
+        val target = File(DesktopConfig.runtimeDir, name)
+        val bytes = javaClass.getResourceAsStream("/qjs/$name")?.use { it.readBytes() }
+            ?: return target.takeIf { it.canExecute() }
+        return runCatching {
+            if (!target.isFile || target.length() != bytes.size.toLong()) {
+                target.parentFile?.mkdirs()
+                val temp = File(target.parentFile, "$name.tmp")
+                temp.writeBytes(bytes)
+                temp.setExecutable(true)
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            target.setExecutable(true)
+            target.takeIf { it.isFile }
+        }.getOrNull()
     }
 
     suspend fun setup(onLine: (String) -> Unit): Status = withContext(Dispatchers.IO) {
@@ -53,12 +120,27 @@ class SpotDLRuntime {
         }
 
         val python = DesktopConfig.venvPython.absolutePath
+        trimMarker.delete()
+        PythonRuntimeTrimmer.writeConstraints(DesktopConfig.constraintsFile)
         onLine("Updating pip...")
-        runCatching { runCommand(listOf(python, "-m", "pip", "install", "--upgrade", "pip"), onLine) }
-            .onFailure { onLine("pip upgrade failed: ${it.message}") }
+        runCatching {
+            runCommand(listOf(python, "-m", "pip", "install", "--upgrade", "--no-cache-dir", "pip"), onLine)
+        }.onFailure { onLine("pip upgrade failed: ${it.message}") }
 
         onLine("Installing spotdl and dependencies...")
-        runCommand(listOf(python, "-m", "pip", "install", "--upgrade", "spotdl"), onLine)
+        runCommand(
+            listOf(
+                python, "-m", "pip", "install", "--upgrade", "--no-cache-dir",
+                "-c", DesktopConfig.constraintsFile.absolutePath,
+                "spotdl",
+            ),
+            onLine,
+        )
+
+        onLine("Trimming unused runtime packages...")
+        if (PythonRuntimeTrimmer.trim(DesktopConfig.venvPython, DesktopConfig.constraintsFile, onLine)) {
+            trimMarker.writeText(TRIM_VERSION)
+        }
 
         DesktopConfig.runnerFile.writeText(RunnerScripts.DOWNLOAD_RUNNER_SCRIPT)
         onLine("Runtime ready.")
@@ -96,12 +178,25 @@ class SpotDLRuntime {
         }
         command += args
 
+        trimLock.lock()
+        try {
+            while (trimming) trimDone.await()
+        } finally {
+            trimLock.unlock()
+        }
+
         val process = try {
             ProcessBuilder(command).apply {
                 environment().apply {
                     put("PATH", searchPath(state.ffmpeg))
                     put("HOME", DesktopConfig.spotdlHome.absolutePath)
-                    put("TMPDIR", DesktopConfig.tmpDir.absolutePath)
+                    if (isWindows) {
+                        put("USERPROFILE", DesktopConfig.spotdlHome.absolutePath)
+                        put("TEMP", DesktopConfig.tmpDir.absolutePath)
+                        put("TMP", DesktopConfig.tmpDir.absolutePath)
+                    } else {
+                        put("TMPDIR", DesktopConfig.tmpDir.absolutePath)
+                    }
                     put("PYTHONUNBUFFERED", "1")
                     put("TERM", "xterm-256color")
                     put("FORCE_COLOR", "true")
@@ -166,11 +261,25 @@ class SpotDLRuntime {
     }
 
     private fun searchPath(ffmpeg: String): String {
-        val venvBin = File(DesktopConfig.venvDir, "bin").absolutePath
         val ffmpegDir = File(ffmpeg).parent.orEmpty()
-        return listOf(venvBin, ffmpegDir, System.getenv("PATH").orEmpty())
+        return listOf(
+            DesktopConfig.venvBin.absolutePath,
+            ffmpegDir,
+            System.getenv("PATH").orEmpty(),
+        )
             .filter { it.isNotBlank() }
-            .joinToString(":")
+            .joinToString(File.pathSeparator)
+    }
+
+    private fun findOnPath(name: String): File? {
+        System.getenv("PATH").orEmpty()
+            .split(File.pathSeparator)
+            .filter { it.isNotBlank() }
+            .forEach { dir ->
+                val candidate = File(dir, name)
+                if (candidate.canExecute()) return candidate
+            }
+        return null
     }
 
     private fun findFfmpeg(): File? {
@@ -178,13 +287,15 @@ class SpotDLRuntime {
         if (configured.isNotEmpty()) {
             return File(configured).takeIf { it.canExecute() }
         }
-        val names = listOf("ffmpeg")
-        System.getenv("PATH").orEmpty().split(':').filter { it.isNotBlank() }.forEach { dir ->
-            names.forEach { name ->
+        val name = if (isWindows) "ffmpeg.exe" else "ffmpeg"
+        System.getenv("PATH").orEmpty()
+            .split(File.pathSeparator)
+            .filter { it.isNotBlank() }
+            .forEach { dir ->
                 val candidate = File(dir, name)
                 if (candidate.canExecute()) return candidate
             }
-        }
+        if (isWindows) return null
         return listOf("/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg")
             .map(::File)
             .firstOrNull { it.canExecute() }
@@ -195,8 +306,11 @@ class SpotDLRuntime {
         if (configured.isNotEmpty()) {
             return File(configured).takeIf { it.canExecute() }
         }
-        val candidates = listOf("python3.13", "python3.12", "python3.11", "python3.10", "python3")
-        val dirs = System.getenv("PATH").orEmpty().split(':').filter { it.isNotBlank() }
+        val candidates = listOf("python3.13", "python3.12", "python3.11", "python3.10", "python3", "python")
+            .map { if (isWindows) "$it.exe" else it }
+        val dirs = System.getenv("PATH").orEmpty()
+            .split(File.pathSeparator)
+            .filter { it.isNotBlank() }
         for (name in candidates) {
             for (dir in dirs) {
                 val candidate = File(dir, name)
@@ -214,5 +328,6 @@ class SpotDLRuntime {
 
     private companion object {
         private const val MAX_ERROR_DETAILS_LENGTH = 8_000
+        private const val TRIM_VERSION = "2"
     }
 }

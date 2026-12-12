@@ -141,6 +141,11 @@ private fun SpowloApp(
         if (root.isDirectory) {
             withContext(Dispatchers.IO) { runCatching { LibraryImporter.importExistingFiles(root) } }
         }
+        withContext(Dispatchers.IO) { runCatching { LibraryImporter.pruneArtworkCache() } }
+    }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { BrowserProfiles.pruneCaches() } }
     }
     val railFraction by animateFloatAsState(
         targetValue = if (navigator.current.isDetailPage) 0f else 1f,
@@ -253,8 +258,21 @@ private fun SpowloApp(
         }
 
     LaunchedEffect(runtimeStatus.ready) {
-        if (runtimeStatus.ready && !setupRunning && SettingsStore.value.dependencyUpdateDue()) {
+        if (!runtimeStatus.ready || setupRunning) return@LaunchedEffect
+        if (SettingsStore.value.dependencyUpdateDue()) {
             startSetup()
+            return@LaunchedEffect
+        }
+        if (runtime.needsTrim()) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    runtime.trimIfNeeded { line ->
+                        setupLog = (setupLog + line + "\n").takeLast(20_000)
+                    }
+                }.onFailure {
+                    setupLog = (setupLog + "\nRuntime trim failed: ${it.message}").takeLast(20_000)
+                }
+            }
         }
     }
 

@@ -50,7 +50,7 @@ private val bitrates = listOf("auto", "128k", "160k", "192k", "256k", "320k")
 private val audioProviderOptions = listOf("YouTube", "YouTube Music", "Soundcloud", "Bandcamp", "Piped")
 private val lyricProviderOptions = listOf("Synced", "Genius", "Musixmatch", "AZLyrics")
 private val threadOptions = listOf("1", "2", "4", "6", "8", "12", "16")
-private val themeOptions = listOf("System", "Light", "Dark")
+private val themeOptions = listOf("system", "light", "dark")
 private val updateFrequencies = listOf("Daily", "Weekly", "Monthly", "Disabled")
 
 @Composable
