@@ -51,9 +51,41 @@ Spowlo uses YT Music and YouTube to download the songs. This is because Spotify 
 
 ## ⬇️Download
 
-Spowlo is distributed as an **ARM64-v8a** APK. 32-bit devices are not supported.
+Spowlo is mainly distributed as an **ARM64-v8a** APK.
 
 - Download the latest stable version from [GitHub releases](https://github.com/Eutalix/Spowlo/releases/latest)
+
+<details>
+<summary><b>Linux (x86_64)</b></summary>
+
+Grab the `.deb`, `.rpm`, `.pkg.tar.zst` or `.AppImage` from [GitHub releases](https://github.com/Eutalix/Spowlo/releases/latest).
+
+**Debian-based (Ubuntu, Mint, Pop!_OS, etc.)**
+```bash
+sudo apt install python3 python3-venv ffmpeg
+sudo apt install ./spowlo_*_amd64.deb
+```
+
+**Fedora**
+```bash
+sudo dnf install python3 ffmpeg
+sudo dnf install ./spowlo-*.x86_64.rpm
+```
+
+**Arch-based (eg. CachyOS)**
+```bash
+sudo pacman -S --needed python ffmpeg
+sudo pacman -U ./spowlo-*.pkg.tar.zst
+```
+
+**AppImage (portable for pretty much any distro)**
+```bash
+# install python3, python3-venv and ffmpeg with your package manager
+chmod +x Spowlo-*.AppImage
+./Spowlo-*.AppImage
+```
+
+</details>
 
 ## 🌍 Translation
 
@@ -66,7 +98,7 @@ We are currently setting up a new platform to manage translations. Stay tuned fo
 
 "Spowlo is an incredible project that I find myself coming back to every now and then. This fork is a culmination of months of thought and attempts. <3
 
-I'd also like to thank Eutalix, whose fork kept Spowlo alive after BobbyESP stepped down. We maintain the project together now, and it's quite the honor"
+I'd also like to thank Eutalix, whose fork kept Spowlo alive after BobbyESP stepped down. We maintain the project together now, and it's quite the honor"  
 -SomeRedstone
 
 ### Original Credits by BobbyESP:
@@ -79,3 +111,4 @@ I'd also like to thank Eutalix, whose fork kept Spowlo alive after BobbyESP step
 - [Programación Android by AristiDevs](https://www.youtube.com/c/AristiDevs)
 
 And also thank you all for the internal tests of the app!
+

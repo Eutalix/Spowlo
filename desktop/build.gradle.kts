@@ -304,6 +304,36 @@ private fun trimAppImage(appDir: File, icons: Set<IconRef>, logger: org.gradle.a
     stripNativeLibraries(appDir, logger)
 }
 
+private fun execCommand(
+    vararg command: String,
+    workdir: File? = null,
+    env: Map<String, String> = emptyMap(),
+) {
+    val process = ProcessBuilder(*command)
+        .directory(workdir)
+        .redirectErrorStream(true)
+        .apply { environment().putAll(env) }
+        .start()
+    val text = process.inputStream.bufferedReader().readText()
+    val code = process.waitFor()
+    check(code == 0) {
+        "Command failed ($code): ${command.joinToString(" ")}\n$text"
+    }
+}
+
+private fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
 val trimDistributable by tasks.registering {
     group = "distribution"
     description = "Removes unused icons, foreign sqlite natives and native symbols from the app image"
@@ -339,39 +369,13 @@ val packageAppImage by tasks.registering {
         val expected = checksums[appImageArch]
             ?: error("Unsupported AppImage architecture: $appImageArch")
 
-        fun run(vararg command: String, workdir: File? = null, env: Map<String, String> = emptyMap()) {
-            val process = ProcessBuilder(*command)
-                .directory(workdir)
-                .redirectErrorStream(true)
-                .apply { environment().putAll(env) }
-                .start()
-            val text = process.inputStream.bufferedReader().readText()
-            val code = process.waitFor()
-            check(code == 0) {
-                "Command failed ($code): ${command.joinToString(" ")}\n$text"
-            }
-        }
-
-        fun sha256(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read <= 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
-
         val dist = appDir.get().asFile
         require(dist.isDirectory) { "Run :desktop:createReleaseDistributable first" }
         val work = layout.buildDirectory.dir("appimage").get().asFile
         val root = work.resolve("Spowlo.AppDir")
         root.deleteRecursively()
         root.resolve("usr").mkdirs()
-        run("cp", "-a", "${dist.path}/.", root.resolve("usr").path)
+        execCommand("cp", "-a", "${dist.path}/.", root.resolve("usr").path)
 
         val icon = dist.resolve("lib/Spowlo.png")
         icon.copyTo(root.resolve("spowlo.png"), overwrite = true)
@@ -408,7 +412,7 @@ val packageAppImage by tasks.registering {
         val tool = work.resolve("appimagetool-$appImageArch.AppImage")
         if (!tool.isFile || sha256(tool) != expected) {
             tool.parentFile.mkdirs()
-            run(
+            execCommand(
                 "curl", "-fsSL", "--retry", "3", "-o", tool.path,
                 "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$appImageArch.AppImage",
             )
@@ -419,13 +423,13 @@ val packageAppImage by tasks.registering {
         val extracted = work.resolve("tool-$appImageArch")
         if (!extracted.resolve("squashfs-root/AppRun").isFile) {
             extracted.mkdirs()
-            run(tool.path, "--appimage-extract", workdir = extracted)
+            execCommand(tool.path, "--appimage-extract", workdir = extracted)
         }
 
         val out = output.get().asFile
         out.parentFile.mkdirs()
         out.delete()
-        run(
+        execCommand(
             extracted.resolve("squashfs-root/AppRun").path,
             "--no-appstream",
             root.path,
@@ -435,5 +439,141 @@ val packageAppImage by tasks.registering {
         )
         out.setExecutable(true)
         logger.lifecycle("AppImage: ${out.path}")
+    }
+}
+
+private val nfpmVersion = "2.49.0"
+
+val packageNative by tasks.registering {
+    group = "distribution"
+    description = "Builds deb, rpm and pacman packages from the trimmed distribution"
+    dependsOn("trimDistributable")
+
+    val dist = layout.buildDirectory.dir("compose/binaries/main-release/app/Spowlo")
+    val nativeDir = layout.buildDirectory.dir("compose/binaries/main/native")
+    inputs.dir(dist)
+    outputs.dir(nativeDir)
+
+    doLast {
+        val arch = when (appImageArch) {
+            "x86_64" -> "amd64"
+            "aarch64" -> "arm64"
+            else -> error("Unsupported package architecture: $appImageArch")
+        }
+        val assetArch = if (arch == "amd64") "x86_64" else "arm64"
+        val checksums = mapOf(
+            "amd64" to "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7",
+            "arm64" to "d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c",
+        )
+        val expected = checksums.getValue(arch)
+
+        val work = layout.buildDirectory.dir("native").get().asFile
+        work.mkdirs()
+        val tool = work.resolve("nfpm")
+        val marker = work.resolve("nfpm.version")
+        if (!tool.isFile || !marker.isFile || marker.readText() != nfpmVersion) {
+            val tar = work.resolve("nfpm.tar.gz")
+            execCommand(
+                "curl", "-fsSL", "--retry", "3", "-o", tar.path,
+                "https://github.com/goreleaser/nfpm/releases/download/v$nfpmVersion/nfpm_${nfpmVersion}_Linux_$assetArch.tar.gz",
+            )
+            check(sha256(tar) == expected) { "nfpm checksum mismatch" }
+            execCommand("tar", "xzf", tar.path, "-C", work.path, "nfpm")
+            tool.setExecutable(true)
+            marker.writeText(nfpmVersion)
+        }
+
+        val distDir = dist.get().asFile
+        require(distDir.isDirectory) { "Run :desktop:createReleaseDistributable first" }
+        val icon = layout.projectDirectory.file("src/main/resources/spowlo.svg").asFile
+        require(icon.isFile) { "Missing icon: ${icon.path}" }
+        val desktopFile = work.resolve("spowlo.desktop").apply {
+            writeText(
+                """
+                [Desktop Entry]
+                Type=Application
+                Name=Spowlo
+                GenericName=Spotify Downloader
+                Comment=Download music from Spotify
+                Exec=/opt/spowlo/bin/Spowlo %U
+                TryExec=/opt/spowlo/bin/Spowlo
+                Icon=spowlo
+                Terminal=false
+                Categories=AudioVideo;Audio;Utility;
+                StartupWMClass=com-bobbyesp-desktop-MainKt
+                """.trimIndent() + "\n"
+            )
+        }
+
+        fun quoted(path: String) = "\"" + path.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        val pngs = buildList<Pair<Int, java.io.File>> {
+            mapOf(48 to "mdpi", 72 to "hdpi", 96 to "xhdpi", 192 to "xxxhdpi").forEach { (size, density) ->
+                add(size to layout.projectDirectory.file("../app/src/main/res/mipmap-$density/ic_launcher.png").asFile)
+            }
+            listOf(16, 22, 24, 32, 64, 128, 256, 512).forEach { size ->
+                add(size to layout.projectDirectory.file("packaging/icons/spowlo-$size.png").asFile)
+            }
+            forEach { (_, file) -> require(file.isFile) { "Missing icon: ${file.path}" } }
+        }
+        val pngEntries = pngs.joinToString("\n") { (size, file) ->
+            "  - src: ${quoted(file.path)}\n" +
+                "    dst: /usr/share/icons/hicolor/${size}x${size}/apps/spowlo.png"
+        }
+        val config = work.resolve("nfpm.yaml").apply {
+            writeText(
+                """
+                name: spowlo
+                arch: $arch
+                platform: linux
+                version: $desktopVersion
+                section: sound
+                priority: optional
+                maintainer: Omar Ahmed <109975160+SomeRedstone@users.noreply.github.com>
+                description: Download music from Spotify, powered by spotDL
+                vendor: Spowlo
+                homepage: https://github.com/Eutalix/Spowlo
+                license: GPL-3.0-only
+                overrides:
+                  deb:
+                    depends:
+                      - "python3 (>= 3.10)"
+                      - "python3-venv"
+                      - "ffmpeg"
+                  rpm:
+                    depends:
+                      - "python3 >= 3.10"
+                      - "ffmpeg"
+                  archlinux:
+                    depends:
+                      - "python>=3.10"
+                      - "ffmpeg"
+                contents:
+                  - src: ${quoted(distDir.path)}
+                    dst: /opt/spowlo
+                  - src: /opt/spowlo/bin/Spowlo
+                    dst: /usr/bin/spowlo
+                    type: symlink
+                  - src: ${quoted(desktopFile.path)}
+                    dst: /usr/share/applications/spowlo.desktop
+                  - src: ${quoted(icon.path)}
+                    dst: /usr/share/icons/hicolor/scalable/apps/spowlo.svg
+                PNG_ICONS
+                """.trimIndent().replace("PNG_ICONS", pngEntries) + "\n"
+            )
+        }
+
+        val out = nativeDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        listOf("deb", "rpm", "archlinux").forEach { packager ->
+            execCommand(
+                tool.path, "package",
+                "-f", config.path,
+                "-p", packager,
+                "-t", out.path,
+                workdir = work,
+            )
+        }
+        out.listFiles()?.sortedBy { it.name }?.forEach { logger.lifecycle("Package: ${it.name}") }
     }
 }
