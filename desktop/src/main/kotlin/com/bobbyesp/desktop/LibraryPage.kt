@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +99,7 @@ fun LibraryPage(
     var showConnect by remember { mutableStateOf(false) }
     var showSignOut by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val libraryError = stringResource(Res.string.library_error)
 
     LaunchedEffect(reload) {
         state = LibraryUiState.Loading
@@ -111,7 +116,7 @@ fun LibraryPage(
         } catch (error: SpotifyAccountException) {
             LibraryUiState.SignedOut
         } catch (error: Exception) {
-            LibraryUiState.Error(error.message ?: "Could not load your library")
+            LibraryUiState.Error(error.message ?: libraryError)
         }
     }
 
@@ -147,9 +152,8 @@ fun LibraryPage(
         ActionDialog(
             onDismissRequest = { showSignOut = false },
             icon = Icons.AutoMirrored.Outlined.Logout,
-            title = "Sign out of Spotify?",
-            supportingText = "Your library and liked songs will be unavailable until you sign in again.",
-            confirmText = "Sign out",
+            title = stringResource(Res.string.sign_out_confirm_title),
+            confirmText = stringResource(Res.string.sign_out),
             onConfirm = {
                 showSignOut = false
                 scope.launch {
@@ -171,15 +175,14 @@ private fun SignedOutLibrary(onConnect: () -> Unit, onOpenSettings: () -> Unit) 
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(42.dp),
             )
-            Text("Your Spotify library", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.your_library), style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Sign in to Spotify to browse your playlists, liked songs and home feed. " +
-                    "Your default browser opens a private sign-in window that closes by itself.",
+                stringResource(Res.string.library_sign_in_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onConnect) { Text("Connect Spotify") }
-            TextButton(onClick = onOpenSettings) { Text("Enter the cookie manually") }
+            Button(onClick = onConnect) { Text(stringResource(Res.string.sign_in_with_spotify)) }
+            TextButton(onClick = onOpenSettings) { Text(stringResource(Res.string.paste_cookie_manually)) }
         }
     }
 }
@@ -220,7 +223,7 @@ private fun LibraryContent(
         if (shelves.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    text = "Nothing in your library yet.",
+                    text = stringResource(Res.string.no_playlists_yet),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
@@ -252,18 +255,20 @@ private fun rememberLibraryShelves(state: LibraryUiState.Ready): List<HomeShelf>
     val playlistCards = remember(state.playlists) { state.playlists.map { it.asHomeCard() } }
     val mixes = remember(state.playlists) { state.playlists.filter { it.isSpotifyOwned } }
 
-    return remember(state.shelves, mixes, playlistCards, ownPlaylistIds) {
+    val madeForYou = stringResource(Res.string.made_for_you)
+    val yourPlaylists = stringResource(Res.string.your_playlists)
+    return remember(state.shelves, mixes, playlistCards, ownPlaylistIds, madeForYou, yourPlaylists) {
         val base = buildList {
             addAll(state.shelves)
             if (state.shelves.isEmpty() && mixes.isNotEmpty()) {
-                add(HomeShelf(id = "made-for-you", title = "Made for you", cards = mixes.map { it.asHomeCard() }))
+                add(HomeShelf(id = "made-for-you", title = madeForYou, cards = mixes.map { it.asHomeCard() }))
             }
         }
         if (playlistCards.isEmpty()) {
             base
         } else {
             buildList {
-                add(HomeShelf(id = "library-playlists", title = "Your playlists", cards = playlistCards))
+                add(HomeShelf(id = "library-playlists", title = yourPlaylists, cards = playlistCards))
                 addAll(base.filterNot { it.isOwnPlaylistsShelf(ownPlaylistIds) })
             }
         }
@@ -401,7 +406,7 @@ private fun AccountHeader(profile: UserProfile, onSignOut: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onSignOut) {
-            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Sign out")
+            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = stringResource(Res.string.sign_out))
         }
     }
 }
@@ -432,12 +437,12 @@ private fun LikedSongsRow(count: Int, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = "Liked Songs",
+                text = stringResource(Res.string.liked_songs),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = if (count > 0) "${formatCount(count)} songs" else "Your saved songs",
+                text = pluralStringResource(Res.plurals.song_count, count, count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

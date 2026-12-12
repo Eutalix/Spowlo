@@ -1,5 +1,7 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
 import com.bobbyesp.library.SpotDLRequest
 import com.bobbyesp.library.domain.model.SpotifySong
 import com.bobbyesp.spowlo.utils.SpotifyCollection
@@ -75,7 +77,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             id = UUID.randomUUID().toString(),
             url = sourceUrl.ifBlank { "spotify:collection:${UUID.randomUUID()}" },
             title = name,
-            subtitle = "${songs.size} songs",
+            subtitle = desktopPlural(Res.plurals.song_count, songs.size, songs.size),
             artworkUrl = songs.firstNotNullOfOrNull { it.cover_url.takeIf(String::isNotBlank) }.orEmpty(),
             songs = songs,
         )
@@ -86,7 +88,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
     fun cancel(id: String) {
         runtime.cancel(id)
-        update(id) { it.copy(status = Status.CANCELED, error = "Canceled") }
+        update(id) { it.copy(status = Status.CANCELED, error = desktopString(Res.string.task_canceled)) }
         startWorker()
     }
 
@@ -178,13 +180,13 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             update(task.id) { it.copy(status = Status.FETCHING) }
             val libraryEntry = if (task.kind == Kind.NORMAL) null else LibraryStore.byId(task.libraryId)
             if (task.kind != Kind.NORMAL && libraryEntry == null) {
-                fail(task.id, "This download is no longer in the library.")
+                fail(task.id, desktopString(Res.string.download_not_in_library))
                 return
             }
             val resolvedTrack = if (task.kind == Kind.NORMAL) null else
                 LibraryMatcher.findTrack(libraryEntry!!)
             if (task.kind != Kind.NORMAL && resolvedTrack == null) {
-                fail(task.id, "No Spotify match found for this file.")
+                fail(task.id, desktopString(Res.string.download_no_spotify_match))
                 return
             }
             val songs = when {
@@ -193,7 +195,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                 else -> listOf(resolvedTrack!!.toSpotifySong())
             }
             if (songs.isEmpty()) {
-                if (task.kind == Kind.NORMAL) fail(task.id, "No tracks found for this link.")
+                if (task.kind == Kind.NORMAL) fail(task.id, desktopString(Res.string.download_no_tracks))
                 return
             }
 
@@ -237,7 +239,7 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             val result = if (canRetryWithoutFilter && first.isFailure &&
                 isNotFound(first.exceptionOrNull()) && !settings.dontFilter
             ) {
-                onLine(task.id, 0f, 0L, "Song not found, retrying without result filtering...")
+                onLine(task.id, 0f, 0L, desktopString(Res.string.retrying_without_filter))
                 runCatching {
                     runtime.execute(
                         request = buildRequest(settings, metadataFile, task, dontFilter = true),
@@ -281,7 +283,11 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                     }
                                 if (task.kind == Kind.NORMAL) {
                         val count = LibraryStore.songs.value.count { it.songPath in files }
-                        notify("Download finished", "${task.title} (${if (count > 0) count else files.size} file(s))")
+                        val finished = if (count > 0) count else files.size
+                        notify(
+                            desktopString(Res.string.download_finish_notification),
+                            desktopPlural(Res.plurals.finished_files, finished, task.title, finished),
+                        )
                     }
                 },
                 onFailure = { error ->
@@ -290,15 +296,17 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
                                     } else {
                         fail(
                             task.id,
-                            cleanConsole(error.message ?: "Download failed"),
+                            cleanConsole(error.message ?: desktopString(Res.string.download_error_msg)),
                             signInRequired = error.requiresYoutubeSignIn(),
                         )
-                        if (task.kind == Kind.NORMAL) notify("Download failed", task.title)
+                        if (task.kind == Kind.NORMAL) {
+                            notify(desktopString(Res.string.download_failed_title), task.title)
+                        }
                     }
                 },
             )
         } catch (error: Exception) {
-            fail(task.id, error.message ?: "Download failed")
+            fail(task.id, error.message ?: desktopString(Res.string.download_error_msg))
         } finally {
             metadataFile.delete()
         }

@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,7 +225,7 @@ fun AlbumScreen(
         pendingSongs = null
         requestedKey = spotifyAlbumUrl(id)
         val metadata = runCatching { withContext(Dispatchers.IO) { SpotifyWebApi.getAlbum(id) } }
-            .onFailure { error = it.message ?: "Could not load this album" }
+            .onFailure { error = it.message ?: desktopString(Res.string.fetch_info_error_msg) }
             .getOrNull()
         album = metadata
         if (metadata != null) {
@@ -281,7 +285,7 @@ fun AlbumScreen(
                             MetadataArtistLine(data.artists, onOpenArtist)
                             MetadataMetaLine(
                                 data.releaseDateYear(),
-                                "$downloadCount songs",
+                                pluralStringResource(Res.plurals.song_count, downloadCount, downloadCount),
                                 formatCollectionDuration(entries.totalDurationMs()),
                             )
                         }
@@ -289,10 +293,12 @@ fun AlbumScreen(
                     item {
                         CollectionDownloadActions(
                             label = when {
-                                !allLoaded && missing.isNotEmpty() -> "Download missing (${missing.size}+)"
-                                !allLoaded -> "Download missing"
-                                missing.isNotEmpty() && missing.size < entries.size -> "Download missing (${missing.size})"
-                                else -> "Download album ($downloadCount songs)"
+                                !allLoaded && missing.isNotEmpty() ->
+                                    stringResource(Res.string.download_missing_count_plus, missing.size)
+                                !allLoaded -> stringResource(Res.string.download_missing)
+                                missing.isNotEmpty() && missing.size < entries.size ->
+                                    stringResource(Res.string.download_missing_count, missing.size)
+                                else -> stringResource(Res.string.download_album_count, downloadCount)
                             },
                             url = albumUrl,
                             downloadKey = requestedKey,
@@ -326,7 +332,7 @@ fun AlbumScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
-                    item { MetadataSectionTitle("Tracks") }
+                    item { MetadataSectionTitle(stringResource(Res.string.tracks)) }
                     itemsIndexed(entries, key = { index, item -> "${item.id}-$index" }) { index, entry ->
                         TrackRow(
                             title = entry.title,
@@ -437,7 +443,7 @@ fun PlaylistScreen(
         requestedKey = spotifyPlaylistUrl(id)
         val metadata = runCatching {
             withContext(Dispatchers.IO) { SpotifyWebApi.getPlaylist(id, account = true) }
-        }.onFailure { error = it.message ?: "Could not load this playlist" }.getOrNull()
+        }.onFailure { error = it.message ?: desktopString(Res.string.fetch_info_error_msg) }.getOrNull()
         playlist = metadata
         if (metadata != null) {
             totalTracks = metadata.tracks.total
@@ -482,7 +488,7 @@ fun PlaylistScreen(
                 val missing = entries.filter { songs.findDownloaded(it.url) == null }
                 val allDownloaded = allLoaded && entries.isNotEmpty() && missing.isEmpty()
                 val downloadCount = if (totalTracks > 0) totalTracks else entries.size
-                val trackCountLabel = "$downloadCount songs"
+                val trackCountLabel = pluralStringResource(Res.plurals.song_count, downloadCount, downloadCount)
                 val description = data.description.orEmpty()
                     .replace(Regex("<[^>]+>"), "")
                     .trim()
@@ -503,7 +509,7 @@ fun PlaylistScreen(
                             )
                             MetadataMetaLine(
                                 data.followers.total?.takeIf { it > 0 }
-                                    ?.let { "${formatCount(it)} followers" }.orEmpty(),
+                                    ?.let { "${formatCount(it)} ${stringResource(Res.string.followers).lowercase()}" }.orEmpty(),
                                 trackCountLabel,
                                 formatCollectionDuration(entries.totalDurationMs()),
                             )
@@ -521,10 +527,12 @@ fun PlaylistScreen(
                     item {
                         CollectionDownloadActions(
                             label = when {
-                                !allLoaded && missing.isNotEmpty() -> "Download missing (${missing.size}+)"
-                                !allLoaded -> "Download missing"
-                                missing.isNotEmpty() && missing.size < entries.size -> "Download missing (${missing.size})"
-                                else -> "Download playlist ($trackCountLabel)"
+                                !allLoaded && missing.isNotEmpty() ->
+                                    stringResource(Res.string.download_missing_count_plus, missing.size)
+                                !allLoaded -> stringResource(Res.string.download_missing)
+                                missing.isNotEmpty() && missing.size < entries.size ->
+                                    stringResource(Res.string.download_missing_count, missing.size)
+                                else -> stringResource(Res.string.download_playlist_count, downloadCount)
                             },
                             url = playlistUrl,
                             downloadKey = requestedKey,
@@ -558,7 +566,7 @@ fun PlaylistScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
-                    item { MetadataSectionTitle("Tracks") }
+                    item { MetadataSectionTitle(stringResource(Res.string.tracks)) }
                     itemsIndexed(entries, key = { index, item -> "${item.id}-$index" }) { index, entry ->
                         TrackRow(
                             title = entry.title,
@@ -634,7 +642,7 @@ fun ArtistScreen(
         error = null
         runCatching { withContext(Dispatchers.IO) { SpotifyWebApi.getArtist(id) } }
             .onSuccess { artist = it }
-            .onFailure { error = it.message ?: "Could not load this artist" }
+            .onFailure { error = it.message ?: desktopString(Res.string.fetch_info_error_msg) }
         topTracks = runCatching { withContext(Dispatchers.IO) { SpotifyWebApi.getArtistTopTracks(id) } }
             .getOrDefault(emptyList())
         loading = false
@@ -717,9 +725,12 @@ fun ArtistScreen(
                         ) {
                             MetadataMetaLine(
                                 data.followers.total?.takeIf { it > 0 }
-                                    ?.let { "${formatCount(it)} followers" }.orEmpty(),
+                                    ?.let { "${formatCount(it)} ${stringResource(Res.string.followers).lowercase()}" }.orEmpty(),
                                 SpotifyWebApi.monthlyListeners(id)?.takeIf { it > 0 }
-                                    ?.let { "${formatCount(it.toInt())} monthly listeners" }.orEmpty(),
+                                    ?.let {
+                                    "${formatCount(it.toInt())} " +
+                                        stringResource(Res.string.artist_monthly_listeners).lowercase()
+                                }.orEmpty(),
                             )
                         }
                     }
@@ -733,19 +744,19 @@ fun ArtistScreen(
                             Tab(
                                 selected = tab == 0,
                                 onClick = { tab = 0 },
-                                text = { Text("Releases") },
+                                text = { Text(stringResource(Res.string.artist_releases)) },
                             )
                             Tab(
                                 selected = tab == 1,
                                 onClick = { tab = 1 },
-                                text = { Text("Tracks") },
+                                text = { Text(stringResource(Res.string.tracks)) },
                             )
                         }
                     }
 
                     if (tab == 0) {
                         if (albums.isNotEmpty()) {
-                            item { MetadataSectionTitle("Albums") }
+                            item { MetadataSectionTitle(stringResource(Res.string.albums)) }
                             val visible = if (showAllAlbums) albums else albums.take(6)
                             items(visible, key = { "album-${it.id}" }) { release ->
                                 ReleaseRow(release, onOpenAlbum)
@@ -754,14 +765,15 @@ fun ArtistScreen(
                                 item {
                                     ShowAllToggle(
                                         expanded = showAllAlbums,
-                                        label = if (showAllAlbums) "Show fewer albums" else "Show all ${albums.size} albums",
+                                        label = if (showAllAlbums) stringResource(Res.string.show_fewer_albums)
+                                        else stringResource(Res.string.show_all_albums),
                                         onClick = { showAllAlbums = !showAllAlbums },
                                     )
                                 }
                             }
                         }
                         if (singles.isNotEmpty()) {
-                            item { MetadataSectionTitle("Singles and EPs") }
+                            item { MetadataSectionTitle(stringResource(Res.string.singles_and_eps)) }
                             val visible = if (showAllSingles) singles else singles.take(5)
                             items(visible, key = { "single-${it.id}" }) { release ->
                                 ReleaseRow(release, onOpenAlbum)
@@ -770,7 +782,8 @@ fun ArtistScreen(
                                 item {
                                     ShowAllToggle(
                                         expanded = showAllSingles,
-                                        label = if (showAllSingles) "Show fewer singles" else "Show all ${singles.size} singles",
+                                        label = if (showAllSingles) stringResource(Res.string.show_fewer_singles)
+                                        else stringResource(Res.string.show_all_singles),
                                         onClick = { showAllSingles = !showAllSingles },
                                     )
                                 }
@@ -783,9 +796,9 @@ fun ArtistScreen(
                         item {
                             CollectionDownloadActions(
                                 label = if (!allSongsLoaded || missingKnown.size == visibleSongs.size) {
-                                    "Download all songs"
+                                    stringResource(Res.string.download_all_songs)
                                 } else {
-                                    "Download missing (${missingKnown.size})"
+                                    stringResource(Res.string.download_missing_count, missingKnown.size)
                                 },
                                 url = "spotify:artist:$id",
                                 downloadKey = downloadKey,
@@ -841,7 +854,8 @@ fun ArtistScreen(
                             item {
                                 ShowAllToggle(
                                     expanded = showAllSongs,
-                                    label = if (showAllSongs) "Show fewer songs" else "Show all songs",
+                                    label = if (showAllSongs) stringResource(Res.string.show_fewer_songs)
+                                    else stringResource(Res.string.show_all_songs),
                                     onClick = {
                                         showAllSongs = !showAllSongs
                                         if (showAllSongs && !allSongsLoaded) {
@@ -883,9 +897,11 @@ private fun ReleaseRow(release: SimpleAlbum, onOpenAlbum: (String) -> Unit) {
         imageUrl = release.images.firstOrNull()?.url,
         title = release.name,
         subtitle = listOfNotNull(
-            release.albumType.name.lowercase().replaceFirstChar { it.uppercase() },
+            albumTypeLabel(release.albumType.name),
             release.releaseDate?.year?.toString(),
-            release.totalTracks?.takeIf { it > 0 }?.let { "$it songs" },
+            release.totalTracks?.takeIf { it > 0 }?.let { count ->
+                pluralStringResource(Res.plurals.song_count, count, count)
+            },
         ).joinToString(" · "),
         onClick = { onOpenAlbum(release.id) },
     )
@@ -910,6 +926,14 @@ private fun ShowAllToggle(expanded: Boolean, label: String, onClick: () -> Unit)
 }
 
 @Composable
+private fun albumTypeLabel(name: String): String = when (name.lowercase()) {
+    "single" -> stringResource(Res.string.single)
+    "compilation" -> stringResource(Res.string.album_type_compilation)
+    "ep" -> stringResource(Res.string.album_type_ep)
+    else -> stringResource(Res.string.album)
+}
+
+@Composable
 private fun LoadingRow() {
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -917,7 +941,7 @@ private fun LoadingRow() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        Text("Loading", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+        Text(stringResource(Res.string.loading), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -945,7 +969,7 @@ fun TrackScreen(
         error = null
         runCatching { withContext(Dispatchers.IO) { SpotifyWebApi.getTrack(id) } }
             .onSuccess { track = it }
-            .onFailure { error = it.message ?: "Could not load this track" }
+            .onFailure { error = it.message ?: desktopString(Res.string.fetch_info_error_msg) }
         loading = false
     }
 
@@ -979,7 +1003,7 @@ fun TrackScreen(
                             MetadataArtistLine(data.artists, onOpenArtist)
                             MetadataMetaLine(
                                 formatDuration(data.durationMs),
-                                if (data.explicit) "Explicit" else "",
+                                if (data.explicit) stringResource(Res.string.explicit) else "",
                             )
                         }
                     }
@@ -994,7 +1018,7 @@ fun TrackScreen(
                             )
                         } else {
                             CollectionDownloadActions(
-                                label = "Download track",
+                                label = stringResource(Res.string.download),
                                 url = entry.url,
                                 durationMs = entry.durationMs.toLong(),
                                 tasks = tasks,
@@ -1006,31 +1030,34 @@ fun TrackScreen(
                             )
                         }
                     }
-                    item { MetadataSectionTitle("Details") }
+                    item { MetadataSectionTitle(stringResource(Res.string.track_details)) }
                     item {
                         MetadataDetailCard {
                             MetadataDetailRow(
-                                label = "Album",
+                                label = stringResource(Res.string.album),
                                 value = data.album.name,
                                 onClick = { onOpenAlbum(data.album.id) },
                             )
                             MetadataDetailRow(
-                                label = "Artists",
+                                label = stringResource(Res.string.artists),
                                 value = data.artists.joinToString(", ") { it.name },
                                 onClick = data.artists.firstOrNull()?.let { artist ->
                                     { onOpenArtist(artist.id) }
                                 },
                             )
-                            MetadataDetailRow("Duration", formatDuration(data.durationMs))
+                            MetadataDetailRow(stringResource(Res.string.track_duration), formatDuration(data.durationMs))
                             val totalTracks = data.album.totalTracks ?: 0
                             if (data.trackNumber > 0 && totalTracks > 0) {
-                                MetadataDetailRow("Track", "${data.trackNumber} of $totalTracks")
+                                MetadataDetailRow(
+                                    stringResource(Res.string.track_number),
+                                    stringResource(Res.string.track_number_of, data.trackNumber, totalTracks),
+                                )
                             }
                             data.album.releaseDate?.year?.toString()?.let { year ->
-                                MetadataDetailRow("Release date", year)
+                                MetadataDetailRow(stringResource(Res.string.release_date), year)
                             }
                             if (data.explicit) {
-                                MetadataDetailRow("Explicit", "Yes")
+                                MetadataDetailRow(stringResource(Res.string.explicit), stringResource(Res.string.yes))
                             }
                         }
                     }
@@ -1046,9 +1073,13 @@ fun TrackScreen(
         ActionDialog(
             onDismissRequest = { deleteTarget = null },
             icon = Icons.Outlined.DeleteOutline,
-            title = "Delete ${song.songName}?",
-            supportingText = "The file in $folder${if (size > 0) " (${fileSizeText(size)})" else ""} will be removed.",
-            confirmText = "Delete",
+            title = stringResource(Res.string.delete_song_title, song.songName),
+            supportingText = if (size > 0) {
+                stringResource(Res.string.delete_song_message, folder, fileSizeText(size))
+            } else {
+                stringResource(Res.string.delete_song_message_no_size, folder)
+            },
+            confirmText = stringResource(Res.string.delete),
             onConfirm = {
                 deleteTarget = null
                 LibraryStore.delete(listOf(song.id), deleteFile = true)
@@ -1060,9 +1091,9 @@ fun TrackScreen(
         ActionDialog(
             onDismissRequest = { redownloadTarget = null },
             icon = Icons.Outlined.Refresh,
-            title = "Redownload ${song.songName}?",
-            supportingText = "The existing file will be replaced with a fresh download.",
-            confirmText = "Redownload",
+            title = stringResource(Res.string.redownload_named_title, song.songName),
+            supportingText = stringResource(Res.string.redownload_replace_file),
+            confirmText = stringResource(Res.string.redownload),
             onConfirm = {
                 redownloadTarget = null
                 onRedownload(song)
@@ -1098,7 +1129,7 @@ private fun SavedTrackCard(
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Play")
+                Text(stringResource(Res.string.play_file))
             }
             OutlinedButton(
                 onClick = onReveal,
@@ -1108,16 +1139,16 @@ private fun SavedTrackCard(
             ) {
                 Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Show in folder")
+                Text(stringResource(Res.string.show_in_folder))
             }
             SavedTrackMenu(onRedownload = onRedownload, onDelete = onDelete)
         }
         Spacer(Modifier.height(10.dp))
         Text(
             text = if (available) {
-                "Saved to ${song.file.parentFile?.absolutePath.orEmpty()}"
+                stringResource(Res.string.saved_to, song.file.parentFile?.absolutePath.orEmpty())
             } else {
-                "The file for this track is missing."
+                stringResource(Res.string.file_unavailable)
             },
             style = MaterialTheme.typography.labelSmall,
             color = if (available) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
@@ -1146,13 +1177,13 @@ private fun SavedTrackMenu(onRedownload: () -> Unit, onDelete: () -> Unit) {
         IconButton(onClick = { expanded = true }) {
             Icon(
                 Icons.Outlined.MoreVert,
-                contentDescription = "More options",
+                contentDescription = stringResource(Res.string.more_options),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DesktopMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text("Redownload") },
+                text = { Text(stringResource(Res.string.redownload)) },
                 leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -1160,7 +1191,7 @@ private fun SavedTrackMenu(onRedownload: () -> Unit, onDelete: () -> Unit) {
                 },
             )
             DropdownMenuItem(
-                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = {
                     Icon(
                         Icons.Outlined.DeleteOutline,

@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -272,14 +276,17 @@ fun DownloadsPage(
             scope.launch {
                 val count = runCatching { LibraryImporter.importExistingFiles() }.getOrDefault(0)
                 isImporting = false
-                onMessage(if (count > 0) "Imported $count song${if (count == 1) "" else "s"}" else "No new songs found")
+                onMessage(
+                    if (count > 0) desktopPlural(Res.plurals.imported_songs, count, count)
+                    else desktopString(Res.string.import_no_new_songs),
+                )
             }
         }
     }
 
     val copy: (String) -> Unit = { value ->
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null) }
-        onMessage("Copied")
+        onMessage(desktopString(Res.string.copied_to_clipboard))
     }
 
     val exportSongs: (ExportFormat) -> Unit = { exporterFormat ->
@@ -289,7 +296,10 @@ fun DownloadsPage(
                 val written = withContext(Dispatchers.IO) {
                     runCatching { target.writeText(LibraryExporter.build(selectedSongs, exporterFormat)) }.isSuccess
                 }
-                onMessage(if (written) "Exported ${selectedSongs.size} song${if (selectedSongs.size == 1) "" else "s"}" else "Export failed")
+                onMessage(
+                    if (written) desktopPlural(Res.plurals.exported_songs, selectedSongs.size, selectedSongs.size)
+                    else desktopString(Res.string.export_failed),
+                )
             }
         }
     }
@@ -341,9 +351,9 @@ fun DownloadsPage(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             if (selecting) {
-                IconButton(onClick = closeSelection) { Icon(Icons.Outlined.Close, contentDescription = "Close") }
+                IconButton(onClick = closeSelection) { Icon(Icons.Outlined.Close, contentDescription = stringResource(Res.string.close)) }
                 Text(
-                    text = "${selected.size} selected",
+                    text = stringResource(Res.string.multiselect_item_count, selected.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -360,11 +370,12 @@ fun DownloadsPage(
                 ) {
                     Icon(
                         imageVector = if (allVisibleSelected) Icons.Outlined.Deselect else Icons.Outlined.SelectAll,
-                        contentDescription = if (allVisibleSelected) "Deselect all" else "Select all",
+                        contentDescription = if (allVisibleSelected) stringResource(Res.string.deselect_all)
+                        else stringResource(Res.string.select_all),
                     )
                 }
             } else {
-                Text("Downloads", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(Res.string.downloads), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = importFiles, enabled = !isImporting) {
                     if (isImporting) {
@@ -373,11 +384,11 @@ fun DownloadsPage(
                         Icon(Icons.Outlined.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("Import")
+                    Text(stringResource(Res.string.import_action))
                 }
                 if (songs.isNotEmpty()) {
                     IconButton(onClick = { selecting = true }) {
-                        Icon(Icons.Outlined.Checklist, contentDescription = "Select")
+                        Icon(Icons.Outlined.Checklist, contentDescription = stringResource(Res.string.multiselect_mode))
                     }
                 }
             }
@@ -423,7 +434,7 @@ fun DownloadsPage(
 
                 if (activeTasks.isNotEmpty()) {
                     item {
-                        SectionCount(title = "Downloads in progress", count = activeTasks.size)
+                        SectionCount(title = stringResource(Res.string.downloads_in_progress), count = activeTasks.size)
                     }
                     items(activeTasks, key = { "active_${it.id}" }) { task ->
                         DownloadingTaskCard(
@@ -550,25 +561,29 @@ fun DownloadsPage(
         val count = pendingDelete.size
         val single = if (count == 1) songs.firstOrNull { it.id == pendingDelete.first() } else null
         val title = when {
-            single != null -> "Delete ${single.songName}?"
-            count == 1 -> "Delete this file?"
-            else -> "Delete $count songs?"
+            single != null -> stringResource(Res.string.delete_song_title, single.songName)
+            count == 1 -> stringResource(Res.string.delete_this_file)
+            else -> pluralStringResource(Res.plurals.delete_songs_title, count, count)
         }
         val supporting = when {
             single != null -> {
                 val folder = single.file.parentFile?.name.orEmpty()
                 val size = sizes[single.id] ?: 0L
-                "The file in $folder${if (size > 0) " (${fileSizeText(size)})" else ""} will be removed."
+                if (size > 0) {
+                    stringResource(Res.string.delete_song_message, folder, fileSizeText(size))
+                } else {
+                    stringResource(Res.string.delete_song_message_no_size, folder)
+                }
             }
 
-            else -> "The files and their library entries will be removed."
+            else -> pluralStringResource(Res.plurals.delete_songs_message, count, count)
         }
         ActionDialog(
             onDismissRequest = { showDelete = false },
             icon = Icons.Outlined.DeleteOutline,
             title = title,
             supportingText = supporting,
-            confirmText = "Delete",
+            confirmText = stringResource(Res.string.delete),
             onConfirm = {
                 val ids = pendingDelete
                 showDelete = false
@@ -584,13 +599,13 @@ fun DownloadsPage(
         ActionDialog(
             onDismissRequest = { showMissingDelete = false },
             icon = Icons.Outlined.ErrorOutline,
-            title = "Remove missing entries?",
-            supportingText = "$count entr${if (count == 1) "y" else "ies"} whose files are gone will be removed from the library.",
-            confirmText = "Remove",
+            title = stringResource(Res.string.remove_missing_title),
+            supportingText = pluralStringResource(Res.plurals.remove_missing_message, count, count),
+            confirmText = stringResource(Res.string.remove),
             onConfirm = {
                 showMissingDelete = false
                 LibraryStore.delete(missingIds, deleteFile = false)
-                onMessage("Removed $count entr${if (count == 1) "y" else "ies"}")
+                onMessage(desktopPlural(Res.plurals.removed_entries, count, count))
             },
         )
     }
@@ -603,9 +618,9 @@ fun DownloadsPage(
                 redownloadTargets = emptyList()
             },
             icon = Icons.Outlined.Refresh,
-            title = "Redownload $count song${if (count == 1) "" else "s"}?",
-            supportingText = "The existing files will be replaced with fresh downloads.",
-            confirmText = "Redownload",
+            title = pluralStringResource(Res.plurals.redownload_confirm_title, count, count),
+            supportingText = pluralStringResource(Res.plurals.redownload_confirm_message, count, count),
+            confirmText = stringResource(Res.string.redownload),
             onConfirm = {
                 val targets = redownloadTargets
                 showRedownload = false
@@ -668,7 +683,7 @@ private fun LibrarySearchField(query: String, onQueryChange: (String) -> Unit, m
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                "Search downloads",
+                                stringResource(Res.string.search_downloads),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -682,7 +697,7 @@ private fun LibrarySearchField(query: String, onQueryChange: (String) -> Unit, m
                 IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         Icons.Filled.Clear,
-                        contentDescription = "Clear",
+                        contentDescription = stringResource(Res.string.clear),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -728,13 +743,15 @@ private fun DownloadingTaskCard(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val label = when {
-        isUpdatingMetadata && running -> "Updating metadata"
-        task.status == Status.QUEUED -> "Queued"
-        task.status == Status.FETCHING -> "Fetching metadata"
-        task.status == Status.DOWNLOADING -> if (isUpdatingMetadata) "Updating metadata" else "Downloading"
-        task.status == Status.ERROR -> "Error"
-        task.status == Status.CANCELED -> "Canceled"
-        else -> "Completed"
+        isUpdatingMetadata && running -> stringResource(Res.string.updating_metadata)
+        task.status == Status.QUEUED -> stringResource(Res.string.queued)
+        task.status == Status.FETCHING -> stringResource(Res.string.fetching_metadata)
+        task.status == Status.DOWNLOADING ->
+            if (isUpdatingMetadata) stringResource(Res.string.updating_metadata)
+            else stringResource(Res.string.downloading)
+        task.status == Status.ERROR -> stringResource(Res.string.error)
+        task.status == Status.CANCELED -> stringResource(Res.string.task_canceled)
+        else -> stringResource(Res.string.status_completed)
     }
     val progressText = when (task.status) {
         Status.ERROR -> task.error.lines().firstOrNull().orEmpty().take(200)
@@ -810,7 +827,7 @@ private fun DownloadingTaskCard(
                     }
                 }
                 IconButton(onClick = onShowLog) {
-                    Icon(Icons.Outlined.Terminal, contentDescription = "Open log")
+                    Icon(Icons.Outlined.Terminal, contentDescription = stringResource(Res.string.open_log))
                 }
             }
 
@@ -850,17 +867,17 @@ private fun DownloadingTaskCard(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TaskChip(Icons.Outlined.ContentCopy, "Copy log", onCopyLog)
-                TaskChip(Icons.Outlined.Link, "Copy link", onCopyLink, enabled = task.url.isNotBlank())
+                TaskChip(Icons.Outlined.ContentCopy, stringResource(Res.string.copy_log), onCopyLog)
+                TaskChip(Icons.Outlined.Link, stringResource(Res.string.copy_link), onCopyLink, enabled = task.url.isNotBlank())
                 if (task.status == Status.ERROR && task.signInRequired) {
-                    TaskChip(Icons.Outlined.Cookie, "Add cookies", onOpenCookies, MaterialTheme.colorScheme.error)
+                    TaskChip(Icons.Outlined.Cookie, stringResource(Res.string.add_cookies_here), onOpenCookies, MaterialTheme.colorScheme.error)
                 }
                 if (task.status == Status.ERROR) {
-                    TaskChip(Icons.Outlined.ErrorOutline, "Copy error report", onCopyError, MaterialTheme.colorScheme.error)
-                    TaskChip(Icons.Outlined.RestartAlt, "Restart", onRestart, MaterialTheme.colorScheme.secondary)
+                    TaskChip(Icons.Outlined.ErrorOutline, stringResource(Res.string.copy_error_report), onCopyError, MaterialTheme.colorScheme.error)
+                    TaskChip(Icons.Outlined.RestartAlt, stringResource(Res.string.restart), onRestart, MaterialTheme.colorScheme.secondary)
                 }
                 if (running) {
-                    TaskChip(Icons.Filled.Cancel, "Cancel", onCancel, MaterialTheme.colorScheme.secondary)
+                    TaskChip(Icons.Filled.Cancel, stringResource(Res.string.cancel), onCancel, MaterialTheme.colorScheme.secondary)
                 }
             }
         }
@@ -895,11 +912,14 @@ private fun LibraryHeader(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Downloads", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.downloads), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
         Text(
             buildString {
-                append(if (isFiltered) "$count of $totalCount" else totalCount.toString())
+                append(
+                    if (isFiltered) stringResource(Res.string.library_count_filtered, count, totalCount)
+                    else totalCount.toString(),
+                )
                 if (totalBytes > 0L) append(" · ${fileSizeText(totalBytes)}")
             },
             style = MaterialTheme.typography.labelMedium,
@@ -941,13 +961,14 @@ private fun SortControl(sort: LibrarySort, onSelect: (LibrarySort) -> Unit) {
     }
 }
 
+@Composable
 private fun sortLabel(sort: LibrarySort): String = when (sort) {
-    LibrarySort.NEWEST -> "Newest"
-    LibrarySort.OLDEST -> "Oldest"
-    LibrarySort.TITLE -> "Title"
-    LibrarySort.ARTIST -> "Artist"
-    LibrarySort.DURATION -> "Duration"
-    LibrarySort.SIZE -> "Size"
+    LibrarySort.NEWEST -> stringResource(Res.string.sort_newest)
+    LibrarySort.OLDEST -> stringResource(Res.string.sort_oldest)
+    LibrarySort.TITLE -> stringResource(Res.string.sort_title)
+    LibrarySort.ARTIST -> stringResource(Res.string.sort_artist)
+    LibrarySort.DURATION -> stringResource(Res.string.sort_duration)
+    LibrarySort.SIZE -> stringResource(Res.string.sort_size)
 }
 
 @Composable
@@ -974,7 +995,9 @@ private fun LibraryFilterRow(
                 onClick = onArtistClick,
                 label = {
                     Text(
-                        if (author == null) "Artist" else if (author.isBlank()) "Unknown artist" else author,
+                        if (author == null) stringResource(Res.string.artist)
+                        else if (author.isBlank()) stringResource(Res.string.unknown_artist)
+                        else author,
                         fontWeight = if (author != null) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 },
@@ -991,7 +1014,7 @@ private fun LibraryFilterRow(
                         onClick = { expanded = true },
                         label = {
                             Text(
-                                format ?: "Format",
+                                format ?: stringResource(Res.string.format),
                                 fontWeight = if (format != null) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         },
@@ -1002,7 +1025,7 @@ private fun LibraryFilterRow(
                     )
                     DesktopMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("All formats") },
+                            text = { Text(stringResource(Res.string.all_formats)) },
                             leadingIcon = {
                                 if (format == null) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
                                 else Spacer(Modifier.size(18.dp))
@@ -1034,7 +1057,7 @@ private fun LibraryFilterRow(
                     onClick = onMissingClick,
                     label = {
                         Text(
-                            "Missing ($missingCount)",
+                            stringResource(Res.string.missing_count, missingCount),
                             fontWeight = if (missingOnly) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     },
@@ -1045,7 +1068,7 @@ private fun LibraryFilterRow(
             }
         }
         if (hasFilters) {
-            TextButton(onClick = onClearFilters) { Text("Clear") }
+            TextButton(onClick = onClearFilters) { Text(stringResource(Res.string.clear)) }
         }
     }
 }
@@ -1055,9 +1078,9 @@ private fun DayHeader(dayStart: Long, count: Int) {
     val date = if (dayStart <= 0L) null else Instant.ofEpochMilli(dayStart).atZone(ZoneId.systemDefault()).toLocalDate()
     val today = LocalDate.now()
     val label = when {
-        date == null -> "Unknown date"
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
+        date == null -> stringResource(Res.string.unknown_date)
+        date == today -> stringResource(Res.string.today)
+        date == today.minusDays(1) -> stringResource(Res.string.yesterday)
         else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
     }
     Row(
@@ -1100,7 +1123,7 @@ private fun DownloadedSongRow(
     val secondary = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.74f)
     else MaterialTheme.colorScheme.onSurfaceVariant
     val format = song.format.uppercase()
-    val artist = song.songAuthor.trim().ifBlank { "Unknown artist" }
+    val artist = song.songAuthor.trim().ifBlank { stringResource(Res.string.unknown_artist) }
     val formatLabel = formatWithBitrate(format, fileSize, song.songDuration)
 
     Box {
@@ -1174,7 +1197,7 @@ private fun DownloadedSongRow(
                             if (!isAvailable) {
                                 append(" · ")
                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) {
-                                    append("Unavailable")
+                                    append(stringResource(Res.string.unavailable))
                                 }
                             }
                         },
@@ -1186,7 +1209,7 @@ private fun DownloadedSongRow(
                 }
                 if (!selectionMode) {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = secondary)
+                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(Res.string.more), tint = secondary)
                     }
                 }
             }
@@ -1199,38 +1222,39 @@ private fun DownloadedSongRow(
         }
 
         DesktopMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            LibraryMenuItem(Icons.Outlined.OpenInNew, "Open in Spotify", enabled = song.songUrl.isNotBlank()) {
+            LibraryMenuItem(Icons.Outlined.OpenInNew, stringResource(Res.string.open_in_spotify), enabled = song.songUrl.isNotBlank()) {
                 menuExpanded = false
                 onOpenInSpotify()
             }
-            LibraryMenuItem(Icons.Outlined.ContentCopy, "Copy link", enabled = song.songUrl.isNotBlank()) {
+            LibraryMenuItem(Icons.Outlined.ContentCopy, stringResource(Res.string.copy_link), enabled = song.songUrl.isNotBlank()) {
                 menuExpanded = false
                 onCopyLink()
             }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            LibraryMenuItem(Icons.Outlined.Folder, "Show in folder", enabled = isAvailable) {
+            LibraryMenuItem(Icons.Outlined.Folder, stringResource(Res.string.show_in_folder), enabled = isAvailable) {
                 menuExpanded = false
                 onReveal()
             }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            LibraryMenuItem(Icons.Outlined.Terminal, "Open log") {
+            LibraryMenuItem(Icons.Outlined.Terminal, stringResource(Res.string.open_log)) {
                 menuExpanded = false
                 onShowLog()
             }
-            LibraryMenuItem(Icons.Outlined.Refresh, "Redownload") {
+            LibraryMenuItem(Icons.Outlined.Refresh, stringResource(Res.string.redownload)) {
                 menuExpanded = false
                 onRedownload()
             }
             LibraryMenuItem(
                 icon = Icons.Outlined.AutoAwesome,
-                text = if (isUpdatingMetadata) "Updating metadata" else "Update metadata",
+                text = if (isUpdatingMetadata) stringResource(Res.string.updating_metadata)
+                else stringResource(Res.string.update_metadata),
                 enabled = metadataUpdateEnabled && !isUpdatingMetadata,
             ) {
                 menuExpanded = false
                 onUpdateMetadata()
             }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            LibraryMenuItem(Icons.Outlined.DeleteOutline, "Delete", error = true) {
+            LibraryMenuItem(Icons.Outlined.DeleteOutline, stringResource(Res.string.delete), error = true) {
                 menuExpanded = false
                 onDelete()
             }
@@ -1282,28 +1306,28 @@ private fun SelectionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onRedownload, enabled = enabled) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "Redownload")
+                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(Res.string.redownload))
             }
             IconButton(onClick = onUpdateMetadata, enabled = enabled) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = "Update metadata")
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = stringResource(Res.string.update_metadata))
             }
             IconButton(onClick = onDelete, enabled = enabled) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(Res.string.delete), tint = MaterialTheme.colorScheme.error)
             }
             Box {
                 IconButton(onClick = { more = true }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "More actions")
+                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(Res.string.more_options))
                 }
                 DesktopMenu(expanded = more, onDismissRequest = { more = false }) {
-                    LibraryMenuItem(Icons.Outlined.Folder, "Show in folder", enabled = enabled) {
+                    LibraryMenuItem(Icons.Outlined.Folder, stringResource(Res.string.show_in_folder), enabled = enabled) {
                         more = false
                         onReveal()
                     }
-                    LibraryMenuItem(Icons.Outlined.QueueMusic, "Export playlist", enabled = enabled) {
+                    LibraryMenuItem(Icons.Outlined.QueueMusic, stringResource(Res.string.export_playlist), enabled = enabled) {
                         more = false
                         onExportM3u()
                     }
-                    LibraryMenuItem(Icons.Outlined.Description, "Export CSV", enabled = enabled) {
+                    LibraryMenuItem(Icons.Outlined.Description, stringResource(Res.string.export_csv), enabled = enabled) {
                         more = false
                         onExportCsv()
                     }
@@ -1332,13 +1356,13 @@ private fun MissingFilesBanner(
             Icon(Icons.Outlined.ErrorOutline, contentDescription = null, modifier = Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
-                    "$count missing file${if (count == 1) "" else "s"}",
+                    pluralStringResource(Res.plurals.missing_files_title, count, count),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "These entries point to files that are no longer on disk.",
+                    stringResource(Res.string.missing_files_desc),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row {
@@ -1347,14 +1371,17 @@ private fun MissingFilesBanner(
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
                     ) {
-                        Text(if (showingMissing) "Show all files" else "Review missing files")
+                        Text(
+                            if (showingMissing) stringResource(Res.string.show_all_files)
+                            else stringResource(Res.string.review_missing_files),
+                        )
                     }
                     TextButton(
                         onClick = onRemove,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
                     ) {
-                        Text("Remove entries")
+                        Text(stringResource(Res.string.remove_entries))
                     }
                 }
             }
@@ -1374,10 +1401,10 @@ private fun NotificationHint(onEnable: () -> Unit, onDismiss: () -> Unit, modifi
         Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Outlined.NotificationsActive, contentDescription = null, modifier = Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("Turn on notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.notification_hint_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Get a desktop notification when a download finishes.",
+                    stringResource(Res.string.notification_hint_desc),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 TextButton(
@@ -1385,10 +1412,10 @@ private fun NotificationHint(onEnable: () -> Unit, onDismiss: () -> Unit, modifi
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
                 ) {
-                    Text("Enable notifications")
+                    Text(stringResource(Res.string.enable_notifications_action))
                 }
             }
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "Dismiss") }
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(Res.string.dismiss)) }
         }
     }
 }
@@ -1412,14 +1439,14 @@ private fun EmptyDownloadsState(isImporting: Boolean, onImport: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "No downloads yet",
+            stringResource(Res.string.downloads_empty_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Downloads you start will show up here, together with the files already in your download folder.",
+            stringResource(Res.string.downloads_empty_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1432,7 +1459,7 @@ private fun EmptyDownloadsState(isImporting: Boolean, onImport: () -> Unit) {
                 Icon(Icons.Outlined.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.size(8.dp))
-            Text("Import existing files")
+            Text(stringResource(Res.string.import_existing_files))
         }
     }
 }
@@ -1450,16 +1477,16 @@ private fun NoResultsState(onClearFilters: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
         Spacer(Modifier.height(12.dp))
-        Text("No results", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(Res.string.no_results_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "No downloads match the current search or filters.",
+            stringResource(Res.string.no_results_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onClearFilters) { Text("Clear filters") }
+        TextButton(onClick = onClearFilters) { Text(stringResource(Res.string.clear_filters)) }
     }
 }
 
@@ -1482,7 +1509,7 @@ private fun ArtistPickerDialog(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(Modifier.padding(20.dp)) {
-                Text("Filter by artist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.filter_artist), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 androidx.compose.material3.OutlinedTextField(
                     value = query,
@@ -1490,12 +1517,12 @@ private fun ArtistPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
-                    placeholder = { Text("Search artists") },
+                    placeholder = { Text(stringResource(Res.string.search_artists)) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                                Icon(Icons.Outlined.Close, contentDescription = stringResource(Res.string.clear))
                             }
                         }
                     },
@@ -1504,7 +1531,7 @@ private fun ArtistPickerDialog(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     item(key = "all") {
                         ArtistRow(
-                            label = "All artists",
+                            label = stringResource(Res.string.all_artists),
                             count = artists.sumOf { it.count },
                             selected = selected == null,
                             onClick = { onSelect(null) },
@@ -1512,7 +1539,7 @@ private fun ArtistPickerDialog(
                     }
                     items(filtered, key = { it.name }) { artist ->
                         ArtistRow(
-                            label = artist.name.ifBlank { "Unknown artist" },
+                            label = artist.name.ifBlank { stringResource(Res.string.unknown_artist) },
                             count = artist.count,
                             selected = selected == artist.name,
                             onClick = { onSelect(artist.name) },
@@ -1559,9 +1586,9 @@ private fun LogDialog(title: String, log: String, onDismiss: () -> Unit) {
                     }) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Copy")
+                        Text(stringResource(Res.string.copy_log))
                     }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Surface(
@@ -1572,7 +1599,7 @@ private fun LogDialog(title: String, log: String, onDismiss: () -> Unit) {
                     val logState = rememberScrollState()
                     Box {
                         Text(
-                            text = log.ifBlank { "No log output." },
+                            text = log.ifBlank { stringResource(Res.string.download_log_empty) },
                             modifier = Modifier.fillMaxSize().verticalScroll(logState).padding(12.dp),
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
@@ -1614,7 +1641,7 @@ fun showInFolder(path: String) {
 
 fun chooseSaveFile(defaultName: String): File? = runCatching {
     val chooser = javax.swing.JFileChooser().apply {
-        dialogTitle = "Export"
+        dialogTitle = desktopString(Res.string.export)
         selectedFile = File(defaultName)
     }
     if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) chooser.selectedFile else null

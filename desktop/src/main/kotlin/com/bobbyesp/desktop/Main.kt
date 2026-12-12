@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -76,7 +79,7 @@ fun main() {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Spowlo",
+            title = stringResource(Res.string.app_name),
             icon = painterResource("icon.png"),
             state = rememberWindowState(width = 1280.dp, height = 820.dp),
             onPreviewKeyEvent = { event ->
@@ -122,7 +125,8 @@ fun SpowloApp(navigator: Navigator) {
                 if (result.isSuccess) {
                     SettingsStore.update { it.copy(lastDependencyUpdate = System.currentTimeMillis()) }
                 } else {
-                    setupLog = (setupLog + "\nSetup failed: ${result.exceptionOrNull()?.message}").takeLast(20_000)
+                    setupLog = (setupLog + "\n" + desktopString(Res.string.setup_failed) +
+                        ": ${result.exceptionOrNull()?.message}").takeLast(20_000)
                 }
                 runtimeStatus = runtime.status()
                 setupRunning = false
@@ -130,10 +134,15 @@ fun SpowloApp(navigator: Navigator) {
         }
     }
 
+    val addedToQueue = stringResource(Res.string.download_started_msg)
+    val songsAddedTemplate = stringResource(Res.string.songs_added_to_queue)
+    val nothingToDownload = stringResource(Res.string.collection_empty)
+    val unsupportedLink = stringResource(Res.string.unsupported_link)
+
     val onDownload: (String) -> Unit = { url ->
         val id = manager.enqueue(url)
         scope.launch {
-            snackbar.showSnackbar(if (id != null) "Added to the download queue" else "This link is not supported")
+            snackbar.showSnackbar(if (id != null) addedToQueue else unsupportedLink)
         }
     }
 
@@ -157,8 +166,8 @@ fun SpowloApp(navigator: Navigator) {
             val id = manager.enqueueCollection(name, songs, sourceUrl)
             scope.launch {
                 snackbar.showSnackbar(
-                    if (id != null) "Added ${songs.size} songs to the download queue"
-                    else "Nothing to download"
+                    if (id != null) songsAddedTemplate.format(songs.size)
+                    else nothingToDownload
                 )
             }
         }
@@ -336,7 +345,7 @@ private fun AppRail(navigator: Navigator, onHome: () -> Unit) {
         header = {
             Image(
                 painter = painterResource("icon.png"),
-                contentDescription = "Spowlo",
+                contentDescription = stringResource(Res.string.app_name),
                 modifier = Modifier
                     .padding(vertical = 10.dp)
                     .size(44.dp)
@@ -349,25 +358,25 @@ private fun AppRail(navigator: Navigator, onHome: () -> Unit) {
             selected = navigator.root == Screen.Download,
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
-            label = "Home",
+            label = stringResource(Res.string.home),
         )
         RailItem(
             selected = navigator.root == Screen.Library,
             onClick = { navigator.select(Screen.Library) },
             icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
-            label = "Library",
+            label = stringResource(Res.string.library),
         )
         RailItem(
             selected = navigator.root == Screen.Queue,
             onClick = { navigator.select(Screen.Queue) },
             icon = { Icon(Icons.Filled.DownloadForOffline, contentDescription = null) },
-            label = "Downloads",
+            label = stringResource(Res.string.downloads),
         )
         RailItem(
             selected = navigator.root == Screen.Settings,
             onClick = { navigator.select(Screen.Settings) },
             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-            label = "Settings",
+            label = stringResource(Res.string.settings),
         )
     }
 }

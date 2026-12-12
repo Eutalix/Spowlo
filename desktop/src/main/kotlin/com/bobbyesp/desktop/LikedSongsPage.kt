@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +68,8 @@ fun LikedSongsPage(
     var loadingMore by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val likedSongsError = desktopString(Res.string.liked_songs_error)
+    val likedSongsErrorMore = desktopString(Res.string.liked_songs_error_more)
 
     LaunchedEffect(reload) {
         loading = true
@@ -75,7 +81,7 @@ fun LikedSongsPage(
             tracks.addAll(page.tracks)
             total = page.total
         }.onFailure {
-            error = it.message ?: "Could not load your liked songs"
+            error = it.message ?: likedSongsError
         }
         loading = false
     }
@@ -91,7 +97,7 @@ fun LikedSongsPage(
                     tracks.addAll(page.tracks.filterNot { it.id in known })
                     total = page.total
                 }.onFailure {
-                    error = it.message ?: "Could not load more songs"
+                    error = it.message ?: likedSongsErrorMore
                 }
                 loadingMore = false
             }
@@ -101,7 +107,7 @@ fun LikedSongsPage(
     val totalDurationMs = tracks.sumOf { it.durationMs }
 
     MetadataScreen(
-        title = "Liked Songs",
+        title = stringResource(Res.string.liked_songs),
         onBack = onBack,
         seed = LikedSongsColor,
         backdrop = { ColorBackdrop(LikedSongsColor, Modifier.fillMaxSize()) },
@@ -116,7 +122,7 @@ fun LikedSongsPage(
             ) {
                 item {
                     MetadataHero(
-                        title = "Liked Songs",
+                        title = stringResource(Res.string.liked_songs),
                         scrollState = listState,
                         artwork = {
                             Box(
@@ -143,7 +149,7 @@ fun LikedSongsPage(
                         },
                     ) {
                         MetadataMetaLine(
-                            "${total} songs",
+                            pluralStringResource(Res.plurals.song_count, total, total),
                             formatCollectionDuration(totalDurationMs),
                         )
                     }
@@ -154,10 +160,11 @@ fun LikedSongsPage(
                     ) {
                         val missing = tracks.filter { songs.findDownloaded(it.url) == null }
                         val allDownloaded = tracks.isNotEmpty() && missing.isEmpty()
+                        val likedSongsTitle = stringResource(Res.string.liked_songs)
                         Button(
                             onClick = {
                                 onDownloadSongs(
-                                    "Liked Songs",
+                                    likedSongsTitle,
                                     missing.map { it.toSpotifySong() },
                                     "spotify:liked#missing",
                                 )
@@ -176,9 +183,11 @@ fun LikedSongsPage(
                             )
                             Text(
                                 when {
-                                    allDownloaded -> "All liked songs are in your library"
-                                    missing.size == tracks.size -> "Download all (${tracks.size} songs)"
-                                    else -> "Download missing (${missing.size})"
+                                    allDownloaded -> stringResource(Res.string.all_downloaded)
+                                    missing.size == tracks.size ->
+                                        stringResource(Res.string.download_all_count, tracks.size)
+                                    else ->
+                                        stringResource(Res.string.download_missing_count, missing.size)
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(start = 10.dp),
@@ -189,9 +198,13 @@ fun LikedSongsPage(
                             val free = remember(totalDurationMs) { freeDiskBytes() }
                             Text(
                                 text = if (free > 0) {
-                                    "≈ ${formatBytes(estimate)} · ${formatBytes(free)} free"
+                                    stringResource(
+                                        Res.string.download_estimate,
+                                        formatBytes(estimate),
+                                        formatBytes(free),
+                                    )
                                 } else {
-                                    "≈ ${formatBytes(estimate)}"
+                                    stringResource(Res.string.download_estimate_only, formatBytes(estimate))
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,7 +213,7 @@ fun LikedSongsPage(
                         }
                     }
                 }
-                item { MetadataSectionTitle("Tracks") }
+                item { MetadataSectionTitle(stringResource(Res.string.tracks)) }
                 itemsIndexed(tracks, key = { index, track -> "${track.id}-$index" }) { index, track ->
                     TrackRow(
                         title = track.name,

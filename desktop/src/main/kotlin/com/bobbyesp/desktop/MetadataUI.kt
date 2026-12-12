@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,7 +124,7 @@ fun MetadataScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
                     }
                     Text(
                         text = title,
@@ -370,13 +374,13 @@ fun MetadataOverflowMenu(spotifyUrl: String) {
         IconButton(onClick = { expanded = true }) {
             Icon(
                 Icons.Outlined.MoreVert,
-                contentDescription = "More options",
+                contentDescription = stringResource(Res.string.more_options),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text("Open in Spotify") },
+                text = { Text(stringResource(Res.string.open_in_spotify)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -384,7 +388,7 @@ fun MetadataOverflowMenu(spotifyUrl: String) {
                 },
             )
             DropdownMenuItem(
-                text = { Text("Copy link") },
+                text = { Text(stringResource(Res.string.copy_link)) },
                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -407,9 +411,9 @@ fun DownloadManyDialog(
     ActionDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Outlined.Download,
-        title = "Download $count songs?",
-        supportingText = if (bytes > 0) "About ${formatBytes(bytes)}" else "",
-        confirmText = "Download",
+        title = stringResource(Res.string.download_missing_confirm_title, count),
+        supportingText = if (bytes > 0) stringResource(Res.string.download_estimate_only, formatBytes(bytes)) else "",
+        confirmText = stringResource(Res.string.download),
         onConfirm = onConfirm,
     )
 }
@@ -460,7 +464,7 @@ fun CollectionDownloadActions(
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("All songs are in your library", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(Res.string.all_downloaded), style = MaterialTheme.typography.labelLarge)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -475,7 +479,7 @@ fun CollectionDownloadActions(
                         preparing -> {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text("Checking for missing songs")
+                            Text(stringResource(Res.string.preparing))
                         }
 
                         task?.status == DownloadManager.Status.DONE -> {
@@ -489,11 +493,12 @@ fun CollectionDownloadActions(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 when (task?.status) {
-                                    DownloadManager.Status.QUEUED -> "Queued"
-                                    DownloadManager.Status.FETCHING -> "Fetching metadata"
+                                    DownloadManager.Status.QUEUED -> stringResource(Res.string.queued)
+                                    DownloadManager.Status.FETCHING -> stringResource(Res.string.fetching_metadata)
                                     else -> {
                                         val percent = ((task?.progress ?: 0f) * 100).roundToInt()
-                                        if (percent > 0) "Downloading $percent%" else "Downloading"
+                                        if (percent > 0) stringResource(Res.string.downloading_percent, "$percent%")
+                                        else stringResource(Res.string.downloading)
                                     }
                                 }
                             )
@@ -503,7 +508,8 @@ fun CollectionDownloadActions(
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                if (task?.status == DownloadManager.Status.ERROR) "Retry download" else label,
+                                if (task?.status == DownloadManager.Status.ERROR) stringResource(Res.string.retry)
+                                else label,
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -511,7 +517,7 @@ fun CollectionDownloadActions(
                 }
                 if (active && onCancel != null) {
                     Spacer(Modifier.width(10.dp))
-                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    TextButton(onClick = onCancel) { Text(stringResource(Res.string.cancel)) }
                 }
             }
         }
@@ -526,9 +532,13 @@ fun CollectionDownloadActions(
         if (estimate > 0 && !allDownloaded) {
             Text(
                 text = if (free > 0) {
-                    "≈ ${formatBytes(estimate)} · ${formatBytes(free)} free"
+                    stringResource(
+                        Res.string.download_estimate,
+                        formatBytes(estimate),
+                        formatBytes(free),
+                    )
                 } else {
-                    "≈ ${formatBytes(estimate)}"
+                    stringResource(Res.string.download_estimate_only, formatBytes(estimate))
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (needsSpace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -541,10 +551,13 @@ fun CollectionDownloadActions(
         ActionDialog(
             onDismissRequest = { confirmSpace = false },
             icon = Icons.Outlined.Download,
-            title = "Not enough space?",
-            supportingText = "The download needs about ${formatBytes(estimate)}, " +
-                "but only ${formatBytes(free)} is free. You can start it anyway.",
-            confirmText = "Download anyway",
+            title = stringResource(Res.string.not_enough_space_title),
+            supportingText = stringResource(
+                Res.string.not_enough_space_message,
+                formatBytes(estimate),
+                formatBytes(free),
+            ),
+            confirmText = stringResource(Res.string.download_anyway),
             onConfirm = {
                 confirmSpace = false
                 onDownload()

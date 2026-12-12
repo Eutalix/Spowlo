@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,20 +70,24 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
         Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(Res.string.settings), style = MaterialTheme.typography.headlineMedium)
 
-        SettingsSection("Spotify account") {
-            SettingsRow(title = if (settings.spDc.isBlank()) "Not signed in" else "Signed in") {
+        SettingsSection(stringResource(Res.string.section_account)) {
+            SettingsRow(title = if (settings.spDc.isBlank()) stringResource(Res.string.not_signed_in)
+                else stringResource(Res.string.signed_in)) {
                 Button(onClick = { showConnect = true }) {
-                    Text(if (settings.spDc.isBlank()) "Connect" else "Reconnect")
+                    Text(
+                        if (settings.spDc.isBlank()) stringResource(Res.string.sign_in_with_spotify)
+                        else stringResource(Res.string.reconnect),
+                    )
                 }
             }
             var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
             SettingsTextField(
-                label = "sp_dc cookie",
+                label = stringResource(Res.string.sp_dc_cookie),
                 value = cookie,
                 onValueChange = { cookie = it },
-                placeholder = "Paste the sp_dc cookie from open.spotify.com",
+                placeholder = stringResource(Res.string.sp_dc_cookie_hint),
                 masked = true,
                 trailing = {
                     TextButton(
@@ -89,12 +96,12 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                             SpotifyUserSession.invalidate()
                         },
                         enabled = cookie.trim() != settings.spDc,
-                    ) { Text("Save") }
+                    ) { Text(stringResource(Res.string.save)) }
                 },
             )
             if (settings.spDc.isNotBlank()) {
                 SettingsRow(
-                    title = "Sign out",
+                    title = stringResource(Res.string.sign_out),
                     onClick = { showSignOut = true },
                 ) {
                     Icon(
@@ -106,50 +113,53 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
             }
         }
 
-        SettingsSection("Appearance") {
+        SettingsSection(stringResource(Res.string.appearance)) {
             SettingsDropdownRow(
-                title = "Theme",
-                value = settings.themeMode.replaceFirstChar { it.uppercase() },
+                title = stringResource(Res.string.theme),
+                value = settings.themeMode,
+                display = { themeLabel(it) },
                 options = themeOptions,
                 onSelect = { value -> save { it.copy(themeMode = value.lowercase()) } },
             )
             SettingsSwitchRow(
-                title = "Artwork colours",
+                title = stringResource(Res.string.metadata_artwork_colors),
                 checked = settings.artworkColors,
                 onChange = { value -> save { it.copy(artworkColors = value) } },
             )
         }
 
-        SettingsSection("Downloads") {
+        SettingsSection(stringResource(Res.string.downloads)) {
             SettingsPathField(
-                label = "Download folder",
+                label = stringResource(Res.string.download_directory),
                 value = settings.downloadDir,
                 onChange = { path -> save { it.copy(downloadDir = path) } },
                 directory = true,
                 extra = {
-                    TextButton(onClick = { openFolder(settings.downloadDir) }) { Text("Open") }
+                    TextButton(onClick = { openFolder(settings.downloadDir) }) {
+                        Text(stringResource(Res.string.open))
+                    }
                 },
             )
             SettingsTextField(
-                label = "File name template",
+                label = stringResource(Res.string.output_format),
                 value = settings.outputFormat,
                 onValueChange = { value -> save { it.copy(outputFormat = value) } },
                 placeholder = "{artists} - {title}.{output-ext}",
             )
             SettingsSwitchRow(
-                title = "Split by main artist",
+                title = stringResource(Res.string.split_by_main_artist),
                 checked = settings.splitByMainArtist,
                 onChange = { value -> save { it.copy(splitByMainArtist = value) } },
             )
             SettingsSwitchRow(
-                title = "Playlist numbering",
+                title = stringResource(Res.string.playlist_numbering),
                 checked = settings.playlistNumbering,
                 onChange = { value -> save { it.copy(playlistNumbering = value) } },
             )
         }
 
-        SettingsSection("Audio") {
-            SettingsRow(title = "Providers") {}
+        SettingsSection(stringResource(Res.string.audio)) {
+            SettingsRow(title = stringResource(Res.string.audio_provider)) {}
             SettingsChips(
                 options = audioProviderOptions,
                 selected = settings.audioProviders,
@@ -166,32 +176,32 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 },
             )
             SettingsDropdownRow(
-                title = "Audio format",
+                title = stringResource(Res.string.audio_format),
                 value = settings.audioFormat,
                 options = formats,
                 onSelect = { value -> save { it.copy(audioFormat = value) } },
             )
             SettingsDropdownRow(
-                title = "Audio quality",
+                title = stringResource(Res.string.audio_quality),
                 value = settings.bitrate,
                 options = bitrates,
                 onSelect = { value -> save { it.copy(bitrate = value) } },
             )
             SettingsSwitchRow(
-                title = "SponsorBlock",
+                title = stringResource(Res.string.sponsorblock),
                 checked = settings.sponsorBlock,
                 onChange = { value -> save { it.copy(sponsorBlock = value) } },
             )
         }
 
-        SettingsSection("Lyrics and metadata") {
+        SettingsSection(stringResource(Res.string.section_metadata)) {
             SettingsSwitchRow(
-                title = "Download lyrics",
+                title = stringResource(Res.string.download_lyrics),
                 checked = settings.downloadLyrics,
                 onChange = { value -> save { it.copy(downloadLyrics = value) } },
             )
             if (settings.downloadLyrics) {
-                SettingsRow(title = "Providers") {}
+                SettingsRow(title = stringResource(Res.string.lyric_providers)) {}
                 SettingsChips(
                     options = lyricProviderOptions,
                     selected = settings.lyricProviders,
@@ -209,79 +219,80 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 )
             }
             SettingsSwitchRow(
-                title = "Generate .lrc",
+                title = stringResource(Res.string.generate_lrc),
                 checked = settings.generateLrc,
                 onChange = { value -> save { it.copy(generateLrc = value) } },
             )
             SettingsSwitchRow(
-                title = "Skip album art",
+                title = stringResource(Res.string.skip_album_art),
                 checked = settings.skipAlbumArt,
                 onChange = { value -> save { it.copy(skipAlbumArt = value) } },
             )
         }
 
-        SettingsSection("Matching") {
+        SettingsSection(stringResource(Res.string.section_matching)) {
             SettingsSwitchRow(
-                title = "Only verified results",
+                title = stringResource(Res.string.only_verified_results),
                 checked = settings.onlyVerifiedResults,
                 onChange = { value -> save { it.copy(onlyVerifiedResults = value) } },
             )
             SettingsSwitchRow(
-                title = "Skip explicit tracks",
+                title = stringResource(Res.string.skip_explict),
                 checked = settings.skipExplicit,
                 onChange = { value -> save { it.copy(skipExplicit = value) } },
             )
             SettingsSwitchRow(
-                title = "Retry without filtering",
+                title = stringResource(Res.string.dont_filter_results),
                 checked = settings.dontFilter,
                 onChange = { value -> save { it.copy(dontFilter = value) } },
             )
         }
 
-        SettingsSection("Network and performance") {
+        SettingsSection(stringResource(Res.string.section_network_performance)) {
             SettingsDropdownRow(
-                title = "Threads",
+                title = stringResource(Res.string.threads),
                 value = settings.threads.toString(),
                 options = threadOptions,
                 onSelect = { value -> value.toIntOrNull()?.let { count -> save { it.copy(threads = count) } } },
             )
             SettingsTextField(
-                label = "Proxy",
+                label = stringResource(Res.string.proxy),
                 value = settings.proxy,
                 onValueChange = { value -> save { it.copy(proxy = value) } },
-                placeholder = "http://host:port",
+                placeholder = stringResource(Res.string.proxy_example),
             )
             SettingsPathField(
-                label = "yt-dlp cookies file",
+                label = stringResource(Res.string.cookies),
                 value = settings.cookiesFile,
                 onChange = { path -> save { it.copy(cookiesFile = path) } },
                 directory = false,
             )
         }
 
-        SettingsSection("Notifications") {
+        SettingsSection(stringResource(Res.string.section_notifications)) {
             SettingsSwitchRow(
-                title = "Notify when a download finishes",
+                title = stringResource(Res.string.use_notifications),
                 checked = settings.notifyOnFinish,
                 onChange = { value -> save { it.copy(notifyOnFinish = value) } },
             )
         }
 
-        SettingsSection("Updates and runtime") {
+        SettingsSection(stringResource(Res.string.section_maintenance)) {
             SettingsDropdownRow(
-                title = "Dependency updates",
+                title = stringResource(Res.string.dependency_updates),
                 value = settings.updateFrequency,
+                display = { updateFrequencyLabel(it) },
                 options = updateFrequencies,
                 onSelect = { value -> save { it.copy(updateFrequency = value) } },
             )
-            SettingsRow(title = "Last check") {
+            SettingsRow(title = stringResource(Res.string.last_check)) {
                 Text(
                     lastUpdateLabel(settings.lastDependencyUpdate),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            SettingsRow(title = "Status") {
+            SettingsRow(title = stringResource(Res.string.status)) {
                 Text(
                     status.detail,
                     style = MaterialTheme.typography.bodyMedium,
@@ -293,7 +304,7 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 )
             }
             SettingsRow(
-                title = "Update now",
+                title = stringResource(Res.string.update_now),
                 onClick = onSetup,
             ) {
                 if (updating) {
@@ -307,22 +318,22 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 }
             }
             SettingsTextField(
-                label = "Python path override",
+                label = stringResource(Res.string.python_path_override),
                 value = settings.pythonPath,
                 onValueChange = { value -> save { it.copy(pythonPath = value.trim()) } },
             )
             SettingsTextField(
-                label = "ffmpeg path override",
+                label = stringResource(Res.string.ffmpeg_path_override),
                 value = settings.ffmpegPath,
                 onValueChange = { value -> save { it.copy(ffmpegPath = value.trim()) } },
             )
         }
 
-        SettingsSection("About") {
+        SettingsSection(stringResource(Res.string.about)) {
             val clipboard = LocalClipboardManager.current
             var copied by remember { mutableStateOf(false) }
             SettingsRow(
-                title = "Version",
+                title = stringResource(Res.string.version),
                 onClick = {
                     scope.launch {
                         val report = withContext(Dispatchers.IO) { versionReport(status) }
@@ -334,13 +345,13 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 },
             ) {
                 Text(
-                    if (copied) "Copied" else BuildInfo.VERSION_NAME,
+                    if (copied) stringResource(Res.string.copied_to_clipboard) else BuildInfo.VERSION_NAME,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             SettingsRow(
-                title = "Project page",
+                title = stringResource(Res.string.project_page),
                 onClick = { openExternal("https://github.com/Eutalix/Spowlo") },
             ) {
                 Icon(
@@ -360,7 +371,7 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
                 )
             }
             SettingsRow(
-                title = "Application data",
+                title = stringResource(Res.string.application_data),
                 onClick = { openFolder(DesktopConfig.dataDir.absolutePath) },
             ) {
                 Icon(
@@ -387,8 +398,8 @@ fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () ->
         ActionDialog(
             onDismissRequest = { showSignOut = false },
             icon = Icons.AutoMirrored.Outlined.Logout,
-            title = "Sign out?",
-            confirmText = "Sign out",
+            title = stringResource(Res.string.sign_out_confirm_title),
+            confirmText = stringResource(Res.string.sign_out),
             onConfirm = {
                 showSignOut = false
                 save { it.copy(spDc = "") }
@@ -449,4 +460,19 @@ private fun openFolder(path: String) {
     val dir = File(path)
     if (!dir.exists()) dir.mkdirs()
     openPath(dir.absolutePath)
+}
+
+@Composable
+private fun themeLabel(value: String): String = when (value) {
+    "light" -> stringResource(Res.string.theme_light)
+    "dark" -> stringResource(Res.string.theme_dark)
+    else -> stringResource(Res.string.theme_system)
+}
+
+@Composable
+private fun updateFrequencyLabel(value: String): String = when (value) {
+    "Weekly" -> stringResource(Res.string.update_weekly)
+    "Monthly" -> stringResource(Res.string.update_monthly)
+    "Disabled" -> stringResource(Res.string.update_disabled)
+    else -> stringResource(Res.string.update_daily)
 }

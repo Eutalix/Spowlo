@@ -57,6 +57,9 @@ val keystorePropertiesFile = rootProject.file("keystore.properties")
 
 val splitApks = !project.hasProperty("noSplits")
 
+val targetAbi = (findProperty("targetAbi") as String?) ?: "arm64-v8a"
+require(targetAbi == "arm64-v8a" || targetAbi == "x86_64") { "Unsupported targetAbi: $targetAbi" }
+
 val gitCommitHash: String = System.getenv("GITHUB_SHA")?.take(7)
     ?: runCatching {
         providers.exec {
@@ -107,7 +110,7 @@ android {
         }
         if (!splitApks)
             ndk {
-                (properties["ABI_FILTERS"] as String).split(';').forEach {
+                ((findProperty("ABI_FILTERS") as String?) ?: targetAbi).split(';').forEach {
                     abiFilters.add(it)
                 }
             }
@@ -120,7 +123,7 @@ android {
             abi {
                 isEnable = !project.hasProperty("noSplits")
                 reset()
-                include("arm64-v8a")
+                include(targetAbi)
                 isUniversalApk = false
             }
         }
@@ -201,6 +204,8 @@ android {
         jniLibs.useLegacyPackaging = true
     }
     namespace = "com.bobbyesp.spowlo"
+
+    sourceSets.getByName("main").res.srcDirs(rootProject.file("shared-res"))
 }
 
 kotlin {

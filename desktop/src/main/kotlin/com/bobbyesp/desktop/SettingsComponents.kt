@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +121,7 @@ fun SettingsDropdownRow(
     options: List<String>,
     onSelect: (String) -> Unit,
     description: String? = null,
+    display: @Composable (String) -> String = { it },
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
@@ -147,7 +151,7 @@ fun SettingsDropdownRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = value,
+                    text = display(value),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -161,7 +165,7 @@ fun SettingsDropdownRow(
                 options.forEach { option ->
                     val selected = option == value
                     DropdownMenuItem(
-                        text = { Text(option) },
+                        text = { Text(display(option)) },
                         trailingIcon = {
                             if (selected) {
                                 Icon(
@@ -243,7 +247,7 @@ fun SettingsPathField(
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = {
             pickPath(value, directory)?.let(onChange)
-        }) { Text("Browse") }
+        }) { Text(stringResource(Res.string.browse)) }
         if (extra != null) extra()
     }
 }

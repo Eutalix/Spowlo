@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,17 +37,22 @@ fun RuntimeBanner(
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (running) "Setting up the Python runtime..." else "Python runtime needed",
+                        if (running) stringResource(Res.string.runtime_setting_up)
+                        else stringResource(Res.string.runtime_needed),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        status.detail + if (running) "" else ". Downloads need spotDL and ffmpeg.",
+                        if (running) status.detail
+                        else stringResource(Res.string.runtime_detail, status.detail),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Button(onClick = onSetup, enabled = !running) {
-                    Text(if (running) "Working..." else "Set up")
+                    Text(
+                        if (running) stringResource(Res.string.runtime_working)
+                        else stringResource(Res.string.set_up)
+                    )
                 }
             }
             if (log.isNotBlank()) {

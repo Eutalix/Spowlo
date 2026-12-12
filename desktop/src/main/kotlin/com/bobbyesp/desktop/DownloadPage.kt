@@ -1,5 +1,9 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -218,10 +222,10 @@ fun DownloadPage(
 @Composable
 private fun HomeHeader() {
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 8.dp)) {
-        Text("Spowlo", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.headlineMedium)
         Row {
             Text(
-                "Download music with ",
+                stringResource(Res.string.home_tagline) + " ",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -290,7 +294,7 @@ private fun HomeInput(
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
-                                "Search Spotify or paste a track, album or playlist link",
+                                stringResource(Res.string.home_input_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -305,7 +309,7 @@ private fun HomeInput(
                 IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
                     Icon(
                         Icons.Filled.Clear,
-                        contentDescription = "Clear",
+                        contentDescription = stringResource(Res.string.clear),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -340,7 +344,7 @@ private fun InputActionChip(isLink: Boolean, onClick: () -> Unit) {
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (isLink) "Download" else "Search",
+                text = if (isLink) stringResource(Res.string.download) else stringResource(Res.string.searcher),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
@@ -385,7 +389,7 @@ private fun HomeContent(
         if (previewError) {
             item {
                 Text(
-                    "Could not load a preview. You can still download this link.",
+                    stringResource(Res.string.home_preview_error),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -394,7 +398,7 @@ private fun HomeContent(
         }
 
         if (running.isNotEmpty()) {
-            item { HomeSectionHeader("Downloading") }
+            item { HomeSectionHeader(stringResource(Res.string.downloading)) }
             items(running.takeLast(3), key = { "task-${it.id}" }) { task ->
                 RunningTaskRow(
                     task = task,
@@ -409,8 +413,8 @@ private fun HomeContent(
         if (recent.isNotEmpty()) {
             item {
                 HomeSectionHeader(
-                    title = "Recently downloaded",
-                    action = "See all",
+                    title = stringResource(Res.string.home_recent),
+                    action = stringResource(Res.string.see_all),
                     onAction = onOpenQueue,
                 )
             }
@@ -425,7 +429,7 @@ private fun HomeContent(
         } else if (running.isEmpty()) {
             item {
                 Text(
-                    "Paste a Spotify link above to get started.",
+                    stringResource(Res.string.url_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -453,7 +457,7 @@ private fun PasteSuggestion(onClick: () -> Unit) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            "Paste the Spotify link from your clipboard",
+            stringResource(Res.string.home_paste_link),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -506,7 +510,7 @@ private fun PreviewCard(preview: SpotifyLinkPreview, onClick: () -> Unit) {
         }
         val trailing = when {
             preview.durationMs > 0 -> formatDuration(preview.durationMs.toInt())
-            preview.songCount > 0 -> "${preview.songCount} songs"
+            preview.songCount > 0 -> pluralStringResource(Res.plurals.song_count, preview.songCount, preview.songCount)
             else -> ""
         }
         if (trailing.isNotBlank()) {
@@ -569,8 +573,8 @@ private fun RunningTaskRow(
             )
             Text(
                 when (task.status) {
-                    DownloadManager.Status.QUEUED -> "Queued"
-                    DownloadManager.Status.FETCHING -> "Fetching metadata"
+                    DownloadManager.Status.QUEUED -> stringResource(Res.string.queued)
+                    DownloadManager.Status.FETCHING -> stringResource(Res.string.fetching_metadata)
                     else -> task.subtitle.ifBlank { task.console.lineSequence().lastOrNull().orEmpty() }
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -591,7 +595,7 @@ private fun RunningTaskRow(
         IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
             Icon(
                 Icons.Filled.Clear,
-                contentDescription = "Cancel",
+                contentDescription = stringResource(Res.string.cancel),
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -620,7 +624,7 @@ private fun RecentSongRow(song: DownloadedSong, onOpen: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                song.songAuthor.ifBlank { "Unknown artist" },
+                song.songAuthor.ifBlank { stringResource(Res.string.unknown_artist) },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -643,8 +647,8 @@ private fun CommunityFooter() {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CommunityButton("Telegram", TELEGRAM_URL, Modifier.weight(1f))
-        CommunityButton("GitHub", GITHUB_URL, Modifier.weight(1f))
+        CommunityButton(stringResource(Res.string.telegram), TELEGRAM_URL, Modifier.weight(1f))
+        CommunityButton(stringResource(Res.string.github), GITHUB_URL, Modifier.weight(1f))
     }
 }
 

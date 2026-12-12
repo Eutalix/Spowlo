@@ -35,7 +35,7 @@
     <string name="network_settings_desc">Cambia tu configuración de internet</string>
     <string name="lite_description">"Una versión ligera de Spotify sin anuncios y con saltos ilimitados. "</string>
     <string name="multiselect_item_count">%1$d canción(es)</string>
-    <string name="are_you_sure">Estás seguro\?</string>
+    <string name="are_you_sure">Estás seguro?</string>
     <string name="battery_configuration_desc">Activa el uso de la aplicación en segundo plano para asegurarse de que todo funciona correctamente.</string>
     <string name="settings_before_download_text">Ajusta tu descarga</string>
     <string name="appearance">Apariencia</string>
@@ -87,7 +87,7 @@
     <string name="song_disc_number">Número de discos</string>
     <string name="clear_database">Limpiar base de datos</string>
     <string name="channel_name">Descargar</string>
-    <string name="clear_all_cookies_desc">¿Eliminar todas las cookies almacenadas en la aplicación\?</string>
+    <string name="clear_all_cookies_desc">¿Eliminar todas las cookies almacenadas en la aplicación?</string>
     <string name="advanced_features">Características avanzadas</string>
     <string name="downloader_settings_desc">Cambiar configuraciones más avanzadas de spotDL y descargas paralelas</string>
     <string name="agree">Aceptar</string>

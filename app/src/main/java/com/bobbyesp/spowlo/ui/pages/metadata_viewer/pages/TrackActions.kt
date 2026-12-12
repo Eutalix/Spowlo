@@ -468,7 +468,7 @@ private fun DownloadSplitButton(
                         } else {
                             stringResource(
                                 R.string.downloading_percent,
-                                (animatedProgress * 100).roundToInt(),
+                                "${(animatedProgress * 100).roundToInt()}%",
                             )
                         },
                         style = MaterialTheme.typography.labelLarge,

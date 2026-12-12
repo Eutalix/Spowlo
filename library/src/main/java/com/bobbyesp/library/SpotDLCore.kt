@@ -80,32 +80,35 @@ abstract class SpotDLCore {
                 ":" + binariesDirectory.absolutePath
         ENV_SSL_CERT_FILE = pythonDir.absolutePath + "/usr/etc/tls/cert.pem"
         ENV_PYTHONHOME = pythonDir.absolutePath + "/usr"
-        
-        val usrLib = File(pythonDir, "usr/lib")
-        val pythonVerDir = usrLib.listFiles { f -> f.isDirectory && f.name.startsWith("python3") }?.firstOrNull() 
-            ?: File(usrLib, "python3.11") // Fallback
-        val baseSitePackages = File(pythonVerDir, "site-packages")
-        
+
         // Define Custom Site Packages (Safe from resets)
         val baseLibDir = File(context.noBackupFilesDir, LIBRARY_NAME)
         val customSitePackages = File(baseLibDir, "custom_site_packages")
-        
-        if (isDebug) {
-            Log.d(TAG, ">>> SpotDLCore: Base Python Dir: ${pythonVerDir.absolutePath}")
-            Log.d(TAG, ">>> SpotDLCore: Custom SitePackages: ${customSitePackages.absolutePath}")
-        }
-        
-        // Add custom site-packages FIRST so updated libs override built-in ones
-        ENV_PYTHONPATH = customSitePackages.absolutePath + ":" + 
-                         baseSitePackages.absolutePath + ":" + 
-                         pythonVerDir.absolutePath
-        
+
         HOME = baseDirectory.absolutePath
         TMPDIR = File(context.cacheDir, "spotdl_tmp").ensure().absolutePath
         LDFLAGS = "-L" + pythonDir.absolutePath + "/usr/lib -rdynamic"
 
         try {
+            // The bundle is extracted here, so detect the stdlib directory after it.
             initPython(context, pythonDir)
+
+            val usrLib = File(pythonDir, "usr/lib")
+            val pythonVerDir = usrLib.listFiles { f -> f.isDirectory && f.name.startsWith("python3") }
+                ?.firstOrNull()
+                ?: throw SpotDLException("Python runtime not found in ${usrLib.absolutePath}")
+            val baseSitePackages = File(pythonVerDir, "site-packages")
+
+            if (isDebug) {
+                Log.d(TAG, ">>> SpotDLCore: Base Python Dir: ${pythonVerDir.absolutePath}")
+                Log.d(TAG, ">>> SpotDLCore: Custom SitePackages: ${customSitePackages.absolutePath}")
+            }
+
+            // Add custom site-packages FIRST so updated libs override built-in ones
+            ENV_PYTHONPATH = customSitePackages.absolutePath + ":" +
+                    baseSitePackages.absolutePath + ":" +
+                    pythonVerDir.absolutePath
+
             initSpotDL(context, spotdlDir)
         } catch (e: Exception) {
             Log.e(TAG, ">>> SpotDLCore: Error initializing", e)

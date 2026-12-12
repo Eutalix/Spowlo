@@ -3,8 +3,8 @@
     <string name="follow_system">Follow system</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <string name="share_fail_msg">Couldn\'t find a link in the shared content</string>
-    <string name="paste_fail_msg">Couldn\'t find a link on the clipboard</string>
+    <string name="share_fail_msg">Couldn’t find a link in the shared content</string>
+    <string name="paste_fail_msg">Couldn’t find a link on the clipboard</string>
     <string name="paste_msg">Link pasted from the clipboard</string>
     <string name="filesize_mb">%.2f MB</string>
     <string name="filesize_gb">%.2f GB</string>
@@ -25,7 +25,7 @@
     <string name="edit">Edit</string>
     <string name="remove_template">Remove template</string>
     <string name="lyrics">Lyrics</string>
-    <string name="app_update_failed">Couldn\'t update the app.</string>
+    <string name="app_update_failed">Couldn’t update the app.</string>
     <string name="update">Update</string>
     <string name="permission_denied">Permission denied</string>
     <string name="unknown_error">Unknown error.</string>
@@ -57,10 +57,10 @@
     <string name="print_details">Detailed console output</string>
     <string name="print_details_desc">Show the console log</string>
     <string name="permission_issue">Folder not supported</string>
-    <string name="permission_issue_desc">Your Android version or permissions don\'t allow downloads outside the \"Downloads\" or \"Documents\" folders.</string>
+    <string name="permission_issue_desc">Your Android version or permissions don’t allow downloads outside the “Downloads” or “Documents” folders.</string>
     <string name="audio_directory">Download location</string>
     <string name="sdcard_directory">SD card download folder</string>
-    <string name="sdcard_not_activable_hint">You can\'t download to an SD card until you choose a folder with the button below.</string>
+    <string name="sdcard_not_activable_hint">You can’t download to an SD card until you choose a folder with the button below.</string>
     <string name="dark_theme">Dark theme</string>
     <string name="language">Language</string>
     <string name="dynamic_color">Dynamic colors</string>
@@ -86,15 +86,15 @@
     <string name="audio_quality_desc">Choose the quality for your downloads</string>
     <string name="audio">Audio</string>
     <string name="url_empty">Paste a link or type a song name to get started</string>
-    <string name="unsupported_link">That link isn\'t supported. Use a Spotify track, album, or playlist link.</string>
+    <string name="unsupported_link">That link isn’t supported. Use a Spotify track, album, or playlist link.</string>
     <string name="track_link_required">Open a Spotify track link to see its details.</string>
-    <string name="network_error">Couldn\'t reach Spotify. Check your connection and try again.</string>
-    <string name="fetch_info_error_msg">Couldn\'t fetch song info.</string>
-    <string name="download_error_msg">Couldn\'t download the song. Please wait a few seconds, then retry.</string>
+    <string name="network_error">Couldn’t reach Spotify. Check your connection and try again.</string>
+    <string name="fetch_info_error_msg">Couldn’t fetch song info.</string>
+    <string name="download_error_msg">Couldn’t download the song. Please wait a few seconds, then retry.</string>
     <string name="retrying_download">Download failed, retrying...</string>
     <string name="retrying_without_filter">No match found, retrying with unfiltered results</string>
-    <string name="collection_download_error">Couldn\'t download this album or playlist.</string>
-    <string name="partial_download_error">Some songs couldn\'t be downloaded. The rest were added to your library.</string>
+    <string name="collection_download_error">Couldn’t download this album or playlist.</string>
+    <string name="partial_download_error">Some songs couldn’t be downloaded. The rest were added to your library.</string>
     <string name="download_sign_in_required">YouTube needs a sign-in for this download. Add your cookies, then try again.</string>
     <string name="add_cookies_here">Add your cookies here</string>
     <string name="download_finish_notification">Download finished</string>
@@ -106,9 +106,9 @@
     <string name="home_paste_link">Paste Spotify link</string>
     <string name="home_recent">Recent</string>
 <string name="time_just_now">Just now</string>
-<string name="time_minutes_ago">%d min ago</string>
-<string name="time_hours_ago">%d h ago</string>
-<string name="time_days_ago">%d d ago</string>
+<string name="time_minutes_ago">%1$d min ago</string>
+<string name="time_hours_ago">%1$d h ago</string>
+<string name="time_days_ago">%1$d d ago</string>
     <string name="telegram">Telegram</string>
     <string name="home_empty_hint">Downloaded songs show up here.</string>
     <string name="home_fetching">Fetching metadata…</string>
@@ -150,7 +150,7 @@
     <string name="amoled_cloned_description">Same features as the AMOLED mod, but cloned.</string>
     <string name="lite_description">A lightweight version of Spotify with no ads and unlimited skips.</string>
     <string name="latest_version">Latest version</string>
-    <string name="error_checking_for_updates">Couldn\'t check for updates.</string>
+    <string name="error_checking_for_updates">Couldn’t check for updates.</string>
     <string name="mods_downloader">Spotify mods downloader</string>
     <string name="open_file">Open file</string>
     <string name="show_more_actions">Show more actions</string>
@@ -200,8 +200,10 @@
     <string name="stable_channel">Stable</string>
     <string name="pre_release_channel">Beta</string>
     <string name="check_for_updates">Check for updates</string>
-    <string name="app_up_to_date">You\'re on the latest version</string>
-    <string name="update_channel_desc">Install pre-release builds to try new features early.\n\nThese builds may be unstable. If you run into problems, let us know so we can improve the app.</string>
+    <string name="app_up_to_date">You’re on the latest version</string>
+    <string name="update_channel_desc">Install pre-release builds to try new features early.
+
+These builds may be unstable. If you run into problems, let us know so we can improve the app.</string>
     <string name="updates_channels">Update channels</string>
     <string name="updates_channels_desc">Choose how Spowlo checks for and installs updates.</string>
     <string name="share">Share</string>
@@ -218,7 +220,7 @@
     <string name="documentation_info">These pages will be replaced with FAQs, and the full markdown files will be added in a future update.</string>
     <string name="delete_info">Delete song from history</string>
     <string name="remove_song">Remove this song?</string>
-    <string name="remove_song_info">This will delete \"%1$s\" by \"%2$s\".</string>
+    <string name="remove_song_info">This will delete “%1$s” by “%2$s”.</string>
     <string name="delete_file">Delete file from device</string>
     <string name="are_you_sure">Are you sure?</string>
     <string name="spotify_link">Spotify link</string>
@@ -233,16 +235,16 @@
     <string name="remove_entries">Remove</string>
     <string name="remove_missing_title">Remove missing entries?</string>
     <plurals name="missing_files_title">
-        <item quantity="one">%d file is missing</item>
-        <item quantity="other">%d files are missing</item>
+        <item quantity="one">%1$d file is missing</item>
+        <item quantity="other">%1$d files are missing</item>
     </plurals>
     <plurals name="remove_missing_message">
-        <item quantity="one">%d entry will be removed from the library.</item>
-        <item quantity="other">%d entries will be removed from the library.</item>
+        <item quantity="one">%1$d entry will be removed from the library.</item>
+        <item quantity="other">%1$d entries will be removed from the library.</item>
     </plurals>
     <plurals name="removed_entries">
-        <item quantity="one">Removed %d entry</item>
-        <item quantity="other">Removed %d entries</item>
+        <item quantity="one">Removed %1$d entry</item>
+        <item quantity="other">Removed %1$d entries</item>
     </plurals>
     <string name="github_logo">GitHub logo</string>
     <string name="github">GitHub</string>
@@ -258,7 +260,7 @@
     <string name="report_issue">Report an issue</string>
     <string name="report_issue_description">Report any problems on GitHub.</string>
     <string name="feature_request">Feature request</string>
-    <string name="feature_request_description">Tell us what you\'d like to see in the app.</string>
+    <string name="feature_request_description">Tell us what you’d like to see in the app.</string>
     <string name="library_settings">spotDL library settings</string>
     <string name="translate">Translate the app</string>
     <string name="translate_desc">Help translate the app into your language on Weblate.</string>
@@ -299,23 +301,23 @@
     <string name="la_pa" translatable="false">ਪੰਜਾਬੀ</string>
 
     <string name="update_available">A new update is available</string>
-    <string name="dont_filter_results">Don\'t filter results</string>
-    <string name="dont_filter_results_desc">Don\'t filter search results by platform.</string>
+    <string name="dont_filter_results">Don’t filter results</string>
+    <string name="dont_filter_results_desc">Don’t filter search results by platform.</string>
     <string name="audio_provider">Audio providers</string>
     <string name="audio_provider_desc">Choose where to download songs from</string>
-    <string name="api_call_failed">Couldn\'t reach the mods API.</string>
-    <string name="mods_advertisement">These mods are hosted by the developer. If you can\'t download one, please report it in the Telegram group.</string>
-    <string name="spotDl_uptodate">You\'re on the latest spotDL version</string>
+    <string name="api_call_failed">Couldn’t reach the mods API.</string>
+    <string name="mods_advertisement">These mods are hosted by the developer. If you can’t download one, please report it in the Telegram group.</string>
+    <string name="spotDl_uptodate">You’re on the latest spotDL version</string>
     <string name="geo_bypass">Bypass region locks</string>
     <string name="use_geobypass_desc">Download songs that YouTube Music restricts in your country.</string>
-    <string name="spotify_api_error">Couldn\'t connect to the Spotify API.</string>
+    <string name="spotify_api_error">Couldn’t connect to the Spotify API.</string>
     <string name="searcher_page_query_text_box_label">What would you like to download?</string>
     <string name="searcher_page_no_results">No results found</string>
     <string name="single">Single</string>
     <string name="page_loading">Loading page…</string>
     <string name="not_specified">Not specified</string>
     <string name="default_option">Default</string>
-    <string name="not_convert">Don\'t convert</string>
+    <string name="not_convert">Don’t convert</string>
     <string name="searching_error">Search failed.</string>
     <string name="search">Type something to search Spotify.</string>
     <string name="err_act_reload">Reload the page</string>
@@ -331,10 +333,10 @@
     <string name="see_all">See all</string>
     <string name="by_owner">by %1$s</string>
     <string name="showing_results">Showing %1$d results</string>
-    <string name="not_implemented">Sorry, this page isn\'t available yet.</string>
+    <string name="not_implemented">Sorry, this page isn’t available yet.</string>
     <string name="go_back">Go back</string>
     <string name="both">Both</string>
-    <string name="update_check_failed">Couldn\'t check for app updates.</string>
+    <string name="update_check_failed">Couldn’t check for app updates.</string>
     <string name="track_plays">Plays</string>
     <string name="track_duration">Duration</string>
     <string name="download_started_msg">Download started</string>
@@ -347,7 +349,7 @@
     <string name="track_number">Track</string>
     <string name="disc_number">Disc</string>
     <string name="threads">Threads</string>
-    <string name="threads_number_desc">Set how many downloads can run at once. This doesn\'t apply to single tracks.</string>
+    <string name="threads_number_desc">Set how many downloads can run at once. This doesn’t apply to single tracks.</string>
     <string name="threads_number">Number of threads</string>
     <string name="download_log">Download log</string>
     <string name="copy_log">Copy full log</string>
@@ -391,7 +393,7 @@
     <string name="pre_configure_download">Configure before download</string>
     <string name="pre_configure_download_desc">Open download settings before every download.</string>
     <string name="spotdl_update_failed">spotDL update failed.</string>
-    <string name="spotdl_update_success">spotDL updated. You\'re on version %1$s</string>
+    <string name="spotdl_update_success">spotDL updated. You’re on version %1$s</string>
     <string name="see_playlist">See playlist</string>    <string name="see_artist">See artist</string>
     <string name="metadata_viewer">Metadata viewer</string>
     <string name="albums">Albums</string>
@@ -410,7 +412,7 @@
     <string name="split_playlist">Split by playlist</string>
     <string name="split_playlist_desc">Put downloads into folders named after their playlist.</string>
     <string name="split_by_main_artist">Split by main artist</string>
-    <string name="split_by_main_artist_desc">Put downloads into folders named after each song\'s main artist.</string>
+    <string name="split_by_main_artist_desc">Put downloads into folders named after each song’s main artist.</string>
     <string name="cellular_download">Download on mobile data</string>
     <string name="cellular_download_desc">Allow downloads while connected to mobile data.</string>
     <string name="mobile_data_downloads_disabled">Downloads are disabled on mobile data.</string>
@@ -429,7 +431,7 @@
     <string name="section_behavior">Behaviour</string>
     <string name="not_configured">Not configured</string>
     <string name="accent_color_unavailable">Disable dynamic color to choose a custom accent color</string>
-    <string name="audio_quality_unavailable">Turn off \"Preserve original audio\" to pick a bitrate</string>
+    <string name="audio_quality_unavailable">Turn off “Preserve original audio” to pick a bitrate</string>
     <string name="mods_downloader_banned">The mods downloader has been removed because Firebase (a Google hosting service) no longer allows APK downloads on its free plan. Consider using xManager instead.</string>
     <string name="lyric_providers">Lyrics providers</string>
     <string name="lyric_providers_desc">Choose where to get lyrics from</string>
@@ -444,9 +446,9 @@
     <string name="skip_explict">Skip explicit songs</string>
     <string name="skip_explict_desc">Skip explicit songs while downloading.</string>
     <string name="generate_lrc">Generate LRC file</string>
-    <string name="generate_lrc_desc">Save an LRC file for downloaded songs when available. Requires the \"Synced\" lyrics provider.</string>
+    <string name="generate_lrc_desc">Save an LRC file for downloaded songs when available. Requires the “Synced” lyrics provider.</string>
     <string name="skip_album_art">Skip album art</string>
-    <string name="skip_album_art_desc">Don\'t download album art during metadata processing.</string>
+    <string name="skip_album_art_desc">Don’t download album art during metadata processing.</string>
     <string name="output_format">Output format</string>
     <string name="output_format_desc">Set the file name format for downloads</string>
     <string name="available_output_formats">Available output format fields</string>
@@ -496,8 +498,8 @@
     <string name="download_anyway">Download anyway</string>
     <string name="collection_empty">No playable songs found in this playlist or album.</string>
     <plurals name="song_count">
-        <item quantity="one">%d song</item>
-        <item quantity="other">%d songs</item>
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
     </plurals>
     <plurals name="search_result_count">
         <item quantity="one">%1$s result</item>
@@ -511,8 +513,8 @@
     <string name="import_storage_access_title">All files access required</string>
     <string name="import_storage_access_summary">Spowlo needs all files access to list the songs already in your download folder. Grant it in settings, then import again.</string>
     <plurals name="imported_songs">
-        <item quantity="one">Imported %d song</item>
-        <item quantity="other">Imported %d songs</item>
+        <item quantity="one">Imported %1$d song</item>
+        <item quantity="other">Imported %1$d songs</item>
     </plurals>
     <string name="redownload">Redownload</string>
     <string name="update_metadata">Update metadata</string>
@@ -520,7 +522,7 @@
     <string name="metadata_update_count">%1$d of %2$d</string>
     <plurals name="redownload_confirm_title">
         <item quantity="one">Redownload this song?</item>
-        <item quantity="other">Redownload %d songs?</item>
+        <item quantity="other">Redownload %1$d songs?</item>
     </plurals>
     <plurals name="redownload_confirm_message">
         <item quantity="one">The file in your download folder will be replaced.</item>
@@ -528,12 +530,12 @@
     </plurals>
     <plurals name="redownload_started">
         <item quantity="one">Redownloading 1 song</item>
-        <item quantity="other">Redownloading %d songs</item>
+        <item quantity="other">Redownloading %1$d songs</item>
     </plurals>
     <string name="redownload_partial">Redownloaded %1$d of %2$d songs</string>
     <plurals name="metadata_updated">
         <item quantity="one">Updated metadata for 1 song</item>
-        <item quantity="other">Updated metadata for %d songs</item>
+        <item quantity="other">Updated metadata for %1$d songs</item>
     </plurals>
     <string name="metadata_updated_partial">Updated metadata for %1$d of %2$d songs</string>
     <string name="no_spotify_matches">No Spotify matches found</string>
@@ -563,7 +565,7 @@
     <string name="export_failed">Could not export</string>
     <plurals name="exported_songs">
         <item quantity="one">Exported 1 song</item>
-        <item quantity="other">Exported %d songs</item>
+        <item quantity="other">Exported %1$d songs</item>
     </plurals>
 
     <string name="your_library">Your Library</string>
@@ -578,10 +580,10 @@
     <string name="sign_in_with_spotify">Sign in with Spotify</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_confirm_title">Sign out of Spotify?</string>
-    <string name="library_error">Couldn\'t load your library.</string>
-    <string name="liked_songs_error">Couldn\'t load your liked songs.</string>
+    <string name="library_error">Couldn’t load your library.</string>
+    <string name="liked_songs_error">Couldn’t load your liked songs.</string>
     <string name="retry">Try again</string>
-    <string name="youll_get">You\'ll get %1$s</string>
+    <string name="youll_get">You’ll get %1$s</string>
     <string name="saved_to">Saved to %1$s</string>
     <string name="download_source">Source: %1$s</string>
     <string name="download_source_label">Source</string>
@@ -589,32 +591,97 @@
     <string name="bitrate">Bitrate</string>
     <string name="original">Original</string>
     <string name="change">Change</string>
-    <string name="youre_offline">You\'re offline. Connect to download.</string>
+    <string name="youre_offline">You’re offline. Connect to download.</string>
     <string name="show_in_folder">Show in folder</string>
-    <string name="folder_unavailable">Couldn\'t open the folder</string>
-    <string name="link_open_failed">Couldn\'t open the link</string>
+    <string name="folder_unavailable">Couldn’t open the folder</string>
+    <string name="link_open_failed">Couldn’t open the link</string>
     <string name="delete">Delete</string>
     <string name="tags">Tags</string>
     <string name="cover">Cover</string>
     <string name="fix_tags">Fix tags</string>
     <string name="tags_fixed">Tags updated</string>
-    <string name="tags_fix_failed">Couldn\'t update the tags</string>
-    <string name="download_failed_title">That download didn\'t finish</string>
+    <string name="tags_fix_failed">Couldn’t update the tags</string>
+    <string name="download_failed_title">That download didn’t finish</string>
     <string name="download_failed_body">Check your connection or try another source.</string>
-    <string name="downloading_percent">Downloading %1$d%%</string>
+    <string name="downloading_percent">Downloading %1$s</string>
     <string name="download_with_estimate">Download · about %1$s</string>
     <string name="delete_this_file">Delete this file?</string>
     <string name="delete_this_file_message">It will be removed from %1$s and from your library.</string>
-    <string name="delete_song_title">Delete \"%1$s\"?</string>
+    <string name="delete_song_title">Delete “%1$s”?</string>
     <string name="delete_song_message">It will be removed from your device (%1$s) and from your library. This cannot be undone. Frees %2$s.</string>
     <string name="delete_song_message_no_size">It will be removed from your device (%1$s) and from your library. This cannot be undone.</string>
     <plurals name="delete_songs_title">
         <item quantity="one">Delete this file?</item>
-        <item quantity="other">Delete %d files?</item>
+        <item quantity="other">Delete %1$d files?</item>
     </plurals>
     <plurals name="delete_songs_message">
         <item quantity="one">It will be removed from your library and from storage.</item>
         <item quantity="other">They will be removed from your library and from storage.</item>
     </plurals>
     <string name="yes">Yes</string>
+    <string name="runtime_setting_up">Setting up the Python runtime…</string>
+    <string name="runtime_needed">Python runtime needed</string>
+    <string name="runtime_detail">%1$s. Downloads need spotDL and ffmpeg.</string>
+    <string name="runtime_working">Working…</string>
+    <string name="set_up">Set up</string>
+    <string name="home">Home</string>
+    <string name="library">Library</string>
+    <string name="songs_added_to_queue">Added %1$d songs to the download queue</string>
+    <string name="spotify_connect_description">Sign in to Spotify in the browser window that opens. Spowlo uses a temporary profile that is deleted as soon as the session is saved.</string>
+    <string name="checking_spotify_session">Checking your Spotify session…</string>
+    <string name="spotify_session_failed">That session did not work. Try signing in again.</string>
+    <string name="opening_browser">Opening your browser…</string>
+    <string name="finish_browser_sign_in">Finish signing in the %1$s window. It closes when the session is saved.</string>
+    <string name="no_supported_browser">No supported browser was found. Paste the sp_dc cookie instead.</string>
+    <string name="browser_closed_before_session">The browser closed before a Spotify session was found.</string>
+    <string name="sign_in_cancelled">Sign-in cancelled.</string>
+    <string name="open_browser">Open browser</string>
+    <string name="paste_cookie_manually">Paste the cookie manually</string>
+    <string name="waiting_for_sign_in">Waiting for sign-in to finish…</string>
+    <string name="redownload_named_title">Redownload %1$s?</string>
+    <string name="redownload_replace_file">The existing file will be replaced with a fresh download.</string>
+    <string name="home_preview_error">Could not load a preview. You can still download this link.</string>
+    <string name="queued">Queued</string>
+    <string name="liked_songs_error_more">Could not load more songs</string>
+    <string name="download_all_count">Download all (%1$d)</string>
+    <string name="download_missing_count_plus">Download missing (%1$d+)</string>
+    <string name="singles_and_eps">Singles and EPs</string>
+    <string name="track_number_of">%1$d of %2$d</string>
+    <string name="album_type_compilation">Compilation</string>
+    <string name="album_type_ep">EP</string>
+    <string name="export">Export</string>
+    <string name="section_account">Spotify account</string>
+    <string name="not_signed_in">Not signed in</string>
+    <string name="signed_in">Signed in</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="sp_dc_cookie">sp_dc cookie</string>
+    <string name="sp_dc_cookie_hint">Paste the sp_dc cookie from open.spotify.com</string>
+    <string name="save">Save</string>
+    <string name="section_network_performance">Network and performance</string>
+    <string name="dependency_updates">Dependency updates</string>
+    <string name="last_check">Last check</string>
+    <string name="status">Status</string>
+    <string name="update_now">Update now</string>
+    <string name="python_path_override">Python path override</string>
+    <string name="ffmpeg_path_override">ffmpeg path override</string>
+    <string name="project_page">Project page</string>
+    <string name="application_data">Application data</string>
+    <string name="open">Open</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="update_daily">Daily</string>
+    <string name="update_weekly">Weekly</string>
+    <string name="update_monthly">Monthly</string>
+    <string name="update_disabled">Disabled</string>
+    <string name="browse">Browse</string>
+    <string name="playlist_numbering">Playlist numbering</string>
+    <plurals name="finished_files">
+        <item quantity="one">%1$s (%2$d file)</item>
+        <item quantity="other">%1$s (%2$d files)</item>
+    </plurals>
+    <string name="download_not_in_library">This download is no longer in the library.</string>
+    <string name="download_no_spotify_match">No Spotify match found for this file.</string>
+    <string name="download_no_tracks">No tracks found for this link.</string>
+    <string name="setup_failed">Setup failed</string>
 </resources>

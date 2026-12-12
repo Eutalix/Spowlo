@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +42,7 @@ import kotlinx.coroutines.withContext
 fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var browser by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<LoginStatus?>(null) }
     var failed by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     var cookie by remember { mutableStateOf("") }
@@ -50,7 +53,7 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
         scope.launch {
             busy = true
             failed = false
-            status = "Checking your Spotify session…"
+            status = LoginStatus.Checking
             val previous = SettingsStore.value.spDc
             SettingsStore.update { it.copy(spDc = value.trim()) }
             SpotifyUserSession.invalidate()
@@ -64,7 +67,7 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                 SettingsStore.update { it.copy(spDc = previous) }
                 SpotifyUserSession.invalidate()
                 failed = true
-                status = "That session did not work. Try signing in again."
+                status = LoginStatus.Failed
             }
         }
     }
@@ -73,23 +76,19 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
         if (signInJob?.isActive != true) {
             manual = false
             failed = false
-            status = "Opening your browser…"
+            status = LoginStatus.OpeningBrowser
             signInJob = scope.launch {
                 busy = true
                 val result = SpotifyBrowserLogin.signIn { name ->
                     browser = name
-                    status = "Finish signing in the $name window. It closes when the session is saved."
+                    status = LoginStatus.BrowserWindow(name)
                 }
                 busy = false
                 if (result != null) {
                     validate(result)
                 } else {
                     failed = true
-                    status = if (browser == null) {
-                        "No supported browser was found. Paste the sp_dc cookie instead."
-                    } else {
-                        "The browser closed before a Spotify session was found."
-                    }
+                    status = if (browser == null) LoginStatus.NoBrowser else LoginStatus.BrowserClosed
                 }
             }
         }
@@ -102,12 +101,11 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
             signInJob?.cancel()
             onDismiss()
         },
-        title = { Text("Connect Spotify") },
+        title = { Text(stringResource(Res.string.sign_in_with_spotify)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Sign in to Spotify in the browser window that opens. Spowlo uses a temporary " +
-                        "profile that is deleted as soon as the session is saved.",
+                    stringResource(Res.string.spotify_connect_description),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -116,19 +114,24 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                             signInJob?.cancel()
                             busy = false
                             failed = true
-                            status = "Sign-in cancelled."
+                            status = LoginStatus.Cancelled
                         }) {
-                            Text("Cancel")
+                            Text(stringResource(Res.string.cancel))
                         }
                     } else {
-                        Button(onClick = signIn) { Text(if (failed) "Try again" else "Open browser") }
+                        Button(onClick = signIn) {
+                        Text(
+                            if (failed) stringResource(Res.string.retry)
+                            else stringResource(Res.string.open_browser)
+                        )
+                    }
                     }
                     browser?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (!manual) {
-                    TextButton(onClick = { manual = true }) { Text("Paste the cookie manually") }
+                    TextButton(onClick = { manual = true }) { Text(stringResource(Res.string.paste_cookie_manually)) }
                 } else {
                     OutlinedTextField(
                         value = cookie,
@@ -144,7 +147,7 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                         onClick = { validate(cookie) },
                         enabled = !busy && cookie.isNotBlank(),
                     ) {
-                        Text("Connect")
+                        Text(stringResource(Res.string.sign_in_with_spotify))
                     }
                 }
                 if (busy) {
@@ -152,14 +155,14 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                         CircularProgressIndicator(Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Waiting for sign-in to finish…",
+                            stringResource(Res.string.waiting_for_sign_in),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
                 status?.let {
                     Text(
-                        it,
+                        loginStatusText(it),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (failed) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,8 +178,29 @@ fun SpotifyConnectDialog(onDismiss: () -> Unit, onConnected: () -> Unit) {
                     onDismiss()
                 },
             ) {
-                Text("Close")
+                Text(stringResource(Res.string.close))
             }
         },
     )
+}
+
+private sealed interface LoginStatus {
+    data object Checking : LoginStatus
+    data object Failed : LoginStatus
+    data object OpeningBrowser : LoginStatus
+    data class BrowserWindow(val name: String) : LoginStatus
+    data object NoBrowser : LoginStatus
+    data object BrowserClosed : LoginStatus
+    data object Cancelled : LoginStatus
+}
+
+@Composable
+private fun loginStatusText(status: LoginStatus): String = when (status) {
+    LoginStatus.Checking -> stringResource(Res.string.checking_spotify_session)
+    LoginStatus.Failed -> stringResource(Res.string.spotify_session_failed)
+    LoginStatus.OpeningBrowser -> stringResource(Res.string.opening_browser)
+    is LoginStatus.BrowserWindow -> stringResource(Res.string.finish_browser_sign_in, status.name)
+    LoginStatus.NoBrowser -> stringResource(Res.string.no_supported_browser)
+    LoginStatus.BrowserClosed -> stringResource(Res.string.browser_closed_before_session)
+    LoginStatus.Cancelled -> stringResource(Res.string.sign_in_cancelled)
 }

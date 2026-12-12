@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +41,7 @@ fun ActionDialog(
     confirmText: String,
     onConfirm: () -> Unit,
     supportingText: String? = null,
-    dismissText: String = "Dismiss",
+    dismissText: String = stringResource(Res.string.dismiss),
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,

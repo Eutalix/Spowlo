@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,15 +104,16 @@ fun formatDuration(ms: Int): String {
     }
 }
 
+@Composable
 fun formatCollectionDuration(ms: Long): String {
     if (ms <= 0) return ""
     val minutes = ms / 60_000
     val hours = minutes / 60
     val remaining = minutes % 60
     return when {
-        hours > 0 && remaining > 0 -> "$hours hr $remaining min"
-        hours > 0 -> "$hours hr"
-        else -> "$minutes min"
+        hours > 0 && remaining > 0 -> stringResource(Res.string.duration_hours_minutes, hours, remaining)
+        hours > 0 -> stringResource(Res.string.duration_hours, hours)
+        else -> stringResource(Res.string.duration_minutes, minutes)
     }
 }
 
@@ -333,7 +337,7 @@ private fun DownloadedTrackAction(
     IconButton(onClick = { if (onRedownload != null) confirm = true }) {
         Icon(
             Icons.Filled.CheckCircle,
-            contentDescription = "Downloaded",
+            contentDescription = stringResource(Res.string.downloaded),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
@@ -342,9 +346,9 @@ private fun DownloadedTrackAction(
         ActionDialog(
             onDismissRequest = { confirm = false },
             icon = Icons.Outlined.Refresh,
-            title = "Redownload ${song.songName}?",
-            supportingText = "The existing file will be replaced with a fresh download.",
-            confirmText = "Redownload",
+            title = stringResource(Res.string.redownload_named_title, song.songName),
+            supportingText = stringResource(Res.string.redownload_replace_file),
+            confirmText = stringResource(Res.string.redownload),
             onConfirm = {
                 confirm = false
                 onRedownload?.invoke(song)
@@ -361,13 +365,13 @@ private fun TrackRowMenu(spotifyUrl: String) {
         IconButton(onClick = { expanded = true }) {
             Icon(
                 Icons.Outlined.MoreVert,
-                contentDescription = "More options",
+                contentDescription = stringResource(Res.string.more_options),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DesktopMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text("Open in Spotify") },
+                text = { Text(stringResource(Res.string.open_in_spotify)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -375,7 +379,7 @@ private fun TrackRowMenu(spotifyUrl: String) {
                 },
             )
             DropdownMenuItem(
-                text = { Text("Copy link") },
+                text = { Text(stringResource(Res.string.copy_link)) },
                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -406,14 +410,14 @@ fun DownloadAction(download: DownloadManager.Task?, onClick: () -> Unit) {
         DownloadManager.Status.DONE -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(
                 Icons.Filled.CheckCircle,
-                contentDescription = "Downloaded",
+                contentDescription = stringResource(Res.string.downloaded),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
         }
 
         else -> IconButton(onClick = onClick) {
-            Icon(Icons.Outlined.Download, contentDescription = "Download")
+            Icon(Icons.Outlined.Download, contentDescription = stringResource(Res.string.download))
         }
     }
 }
@@ -530,7 +534,7 @@ fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: (() -> U
                 textAlign = TextAlign.Center,
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("Retry") }
+                TextButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
             }
         }
     }

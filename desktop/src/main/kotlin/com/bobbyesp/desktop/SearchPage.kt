@@ -1,5 +1,10 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,12 +64,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-enum class SearchTab(val label: String) {
-    All("All"),
-    Tracks("Tracks"),
-    Albums("Albums"),
-    Artists("Artists"),
-    Playlists("Playlists"),
+enum class SearchTab(val label: StringResource) {
+    All(Res.string.all),
+    Tracks(Res.string.tracks),
+    Albums(Res.string.albums),
+    Artists(Res.string.artists),
+    Playlists(Res.string.playlists),
 }
 
 sealed interface SearchUiState {
@@ -161,6 +166,7 @@ fun SearchContent(
 ) {
     val query = search.query
     val tab = search.tab
+    val searchFailed = stringResource(Res.string.searching_error)
 
     LaunchedEffect(query, tab, search.reload) {
         val term = query.trim()
@@ -176,7 +182,7 @@ fun SearchContent(
         search.results = try {
             loadResults(term, tab)
         } catch (error: Exception) {
-            SearchUiState.Error(error.message ?: "Search failed")
+            SearchUiState.Error(error.message ?: searchFailed)
         }
         search.loadedKey = key
     }
@@ -191,7 +197,7 @@ fun SearchContent(
         when (val current = search.results) {
             SearchUiState.Idle -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Search",
+                    stringResource(Res.string.search),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
             }
@@ -273,7 +279,7 @@ private fun SearchTabs(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = entry.label,
+                    text = stringResource(entry.label),
                     modifier = Modifier.padding(vertical = 10.dp),
                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.titleSmall,
@@ -308,7 +314,7 @@ private fun SearchResults(
 ) {
     val total = state.tracks.size + state.albums.size + state.artists.size + state.playlists.size
     if (total == 0) {
-        EmptyState("No results.")
+        EmptyState(stringResource(Res.string.searcher_page_no_results))
         return
     }
 
@@ -320,7 +326,7 @@ private fun SearchResults(
     ) {
         state.top?.let { top ->
             if (tab == SearchTab.All) {
-                item { SectionHeader("Top result") }
+                item { SectionHeader(stringResource(Res.string.top_result)) }
                 item {
                     TopResultCard(
                         result = top,
@@ -336,8 +342,8 @@ private fun SearchResults(
         if (state.tracks.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Tracks",
-                    action = if (tab == SearchTab.All) "Show all" else null,
+                    title = stringResource(Res.string.tracks),
+                    action = if (tab == SearchTab.All) stringResource(Res.string.show_all) else null,
                     onAction = { onSelectTab(SearchTab.Tracks) },
                 )
             }
@@ -362,8 +368,8 @@ private fun SearchResults(
         if (state.albums.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Albums",
-                    action = if (tab == SearchTab.All) "Show all" else null,
+                    title = stringResource(Res.string.albums),
+                    action = if (tab == SearchTab.All) stringResource(Res.string.show_all) else null,
                     onAction = { onSelectTab(SearchTab.Albums) },
                 )
             }
@@ -378,8 +384,10 @@ private fun SearchResults(
                     title = album.name,
                     subtitle = listOfNotNull(
                         album.artists.joinToString(", ") { it.name }.ifBlank { null },
-                        "Album",
-                        count.takeIf { it > 0 }?.let { "$it songs" },
+                        stringResource(Res.string.album),
+                        count.takeIf { it > 0 }?.let {
+                            pluralStringResource(Res.plurals.song_count, it, it)
+                        },
                     ).joinToString(" · "),
                     onClick = { onOpenAlbum(album.id) },
                 )
@@ -389,8 +397,8 @@ private fun SearchResults(
         if (state.artists.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Artists",
-                    action = if (tab == SearchTab.All) "Show all" else null,
+                    title = stringResource(Res.string.artists),
+                    action = if (tab == SearchTab.All) stringResource(Res.string.show_all) else null,
                     onAction = { onSelectTab(SearchTab.Artists) },
                 )
             }
@@ -404,8 +412,10 @@ private fun SearchResults(
                     imageUrl = artist.images.firstOrNull()?.url,
                     title = artist.name,
                     subtitle = listOfNotNull(
-                        "Artist",
-                        followers.takeIf { it > 0 }?.let { "${formatCount(it)} followers" },
+                        stringResource(Res.string.artist),
+                        followers.takeIf { it > 0 }?.let {
+                            "${formatCount(it)} ${stringResource(Res.string.followers).lowercase()}"
+                        },
                     ).joinToString(" · "),
                     circular = true,
                     onClick = { onOpenArtist(artist.id) },
@@ -416,8 +426,8 @@ private fun SearchResults(
         if (state.playlists.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Playlists",
-                    action = if (tab == SearchTab.All) "Show all" else null,
+                    title = stringResource(Res.string.playlists),
+                    action = if (tab == SearchTab.All) stringResource(Res.string.show_all) else null,
                     onAction = { onSelectTab(SearchTab.Playlists) },
                 )
             }
@@ -434,8 +444,12 @@ private fun SearchResults(
                     title = playlist.name,
                     subtitle = listOfNotNull(
                         playlist.owner?.displayName.orEmpty().ifBlank { null },
-                        songs.takeIf { it > 0 }?.let { "$it songs" },
-                        followers.takeIf { it > 0 }?.let { "${formatCount(it)} followers" },
+                        songs.takeIf { it > 0 }?.let {
+                            pluralStringResource(Res.plurals.song_count, it, it)
+                        },
+                        followers.takeIf { it > 0 }?.let {
+                            "${formatCount(it)} ${stringResource(Res.string.followers).lowercase()}"
+                        },
                     ).joinToString(" · "),
                     onClick = { onOpenPlaylist(playlist.id) },
                 )
@@ -457,28 +471,28 @@ private fun TopResultCard(
     val (imageUrl, type, title, subtitle, open) = when (result) {
         is SearchTopResult.TrackItem -> TopResult(
             result.item.album.images.firstOrNull()?.url,
-            "Song",
+            stringResource(Res.string.track),
             result.item.name,
             result.item.artists.joinToString(", ") { it.name },
         ) { onOpenTrack(result.item.id) }
 
         is SearchTopResult.AlbumItem -> TopResult(
             result.item.images.firstOrNull()?.url,
-            "Album",
+            stringResource(Res.string.album),
             result.item.name,
             result.item.artists.joinToString(", ") { it.name },
         ) { onOpenAlbum(result.item.id) }
 
         is SearchTopResult.ArtistItem -> TopResult(
             result.item.images.firstOrNull()?.url,
-            "Artist",
+            stringResource(Res.string.artist),
             result.item.name,
-            "Artist",
+            stringResource(Res.string.artist),
         ) { onOpenArtist(result.item.id) }
 
         is SearchTopResult.PlaylistItem -> TopResult(
             result.item.images.firstOrNull()?.url,
-            "Playlist",
+            stringResource(Res.string.playlist),
             result.item.name,
             result.item.owner?.displayName.orEmpty(),
         ) { onOpenPlaylist(result.item.id) }

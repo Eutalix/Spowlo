@@ -61,6 +61,14 @@ dependencies {
     implementation(libs.sqlite.jdbc)
 }
 
+compose.resources {
+    packageOfResClass = "com.bobbyesp.spowlo.resources"
+    customDirectory(
+        sourceSetName = "main",
+        directoryProvider = provider { layout.projectDirectory.dir("../shared-res") },
+    )
+}
+
 compose.desktop {
     application {
         mainClass = "com.bobbyesp.desktop.MainKt"

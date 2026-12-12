@@ -8,8 +8,10 @@ plugins {
 
 val versionName = "1.0.0"
 
+val targetAbi = (findProperty("targetAbi") as String?) ?: "arm64-v8a"
+
 val ffmpegBundleVersion = providers
-    .fileContents(layout.projectDirectory.file("src/main/assets/libffmpeg.tar.xz"))
+    .fileContents(layout.projectDirectory.file("src/main/assets/$targetAbi/libffmpeg.tar.xz"))
     .asBytes.get()
     .let { MessageDigest.getInstance("SHA-256").digest(it) }
     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -38,6 +40,9 @@ android {
     }
 
     sourceSets {
+        getByName("main") {
+            assets.setSrcDirs(listOf("src/main/assets/$targetAbi"))
+        }
         getByName("nonbundled") {
             java.srcDir("src/nonbundled/java")
             jniLibs.srcDirs("src/nonbundled/jniLibs")

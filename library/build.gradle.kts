@@ -10,8 +10,10 @@ plugins {
 
 val versionName = "1.0.0"
 
+val targetAbi = (findProperty("targetAbi") as String?) ?: "arm64-v8a"
+
 val pythonBundleVersion = providers
-    .fileContents(layout.projectDirectory.file("src/bundled/assets/libpython.tar.xz"))
+    .fileContents(layout.projectDirectory.file("src/bundled/assets/$targetAbi/libpython.tar.xz"))
     .asBytes.get()
     .let { MessageDigest.getInstance("SHA-256").digest(it) }
     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -53,6 +55,7 @@ android {
         }
         getByName("bundled") {
             java.srcDir("src/bundled/java")
+            assets.setSrcDirs(listOf("src/bundled/assets/$targetAbi"))
             jniLibs.srcDirs("src/bundled/jniLibs")
         }
     }
