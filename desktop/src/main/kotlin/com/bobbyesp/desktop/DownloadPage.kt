@@ -1,9 +1,13 @@
 package com.bobbyesp.desktop
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -47,7 +52,9 @@ fun DownloadPage(
     runtimeReady: Boolean,
     onEnqueue: (String) -> Unit,
     tasks: List<DownloadManager.Task>,
+    songs: List<DownloadedSong>,
     onOpenQueue: () -> Unit,
+    onOpenTrack: (String) -> Unit,
     onSearch: () -> Unit,
 ) {
     var url by remember { mutableStateOf("") }
@@ -117,17 +124,17 @@ fun DownloadPage(
             PreviewCard(it)
         }
 
-        Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onOpenQueue) { Text("Open queue") }
+        val running = tasks.filter {
+            it.status == DownloadManager.Status.QUEUED ||
+                it.status == DownloadManager.Status.FETCHING ||
+                it.status == DownloadManager.Status.DOWNLOADING
         }
-        Spacer(Modifier.height(8.dp))
-        if (tasks.isEmpty()) {
-            Text("No downloads yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            tasks.take(4).forEach { task ->
+
+        if (running.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text("Downloading", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            running.takeLast(3).forEach { task ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -135,16 +142,68 @@ fun DownloadPage(
                     Column(Modifier.weight(1f)) {
                         Text(task.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
-                            "${task.status.name.lowercase().replaceFirstChar { it.uppercase() }}${if (task.error.isNotBlank()) " · ${task.error}" else ""}",
+                            task.subtitle.ifBlank { task.console.lines().lastOrNull().orEmpty() },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                     }
-                    if (task.status == DownloadManager.Status.DOWNLOADING) {
+                    if (task.progress > 0f) {
                         LinearProgressIndicator(
                             progress = { task.progress.coerceIn(0f, 1f) },
                             modifier = Modifier.width(160.dp),
+                        )
+                    } else {
+                        LinearProgressIndicator(Modifier.width(160.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Recent", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onOpenQueue) { Text("See all") }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (songs.isEmpty() && running.isEmpty()) {
+            Text("No downloads yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            songs.take(4).forEach { song ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            val link = UrlValidator.parseSpotifyLink(song.songUrl)
+                            if (link?.type == "track") onOpenTrack(link.id) else onOpenQueue()
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (song.thumbnailUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = song.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(song.songName, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            song.songAuthor.ifBlank { "Unknown artist" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }

@@ -264,6 +264,7 @@ private fun SearchResults(
         return
     }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -368,6 +369,8 @@ private fun SearchResults(
                 )
             }
         }
+    }
+    ListScrollbar(listState, Modifier.align(Alignment.CenterEnd))
     }
 }
 

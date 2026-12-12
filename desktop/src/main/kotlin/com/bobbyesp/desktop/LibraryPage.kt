@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,6 +93,7 @@ fun LibraryPage(
     var state by remember { mutableStateOf<LibraryUiState>(LibraryUiState.Loading) }
     var reload by remember { mutableIntStateOf(0) }
     var showConnect by remember { mutableStateOf(false) }
+    var showSignOut by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(reload) {
@@ -127,12 +129,7 @@ fun LibraryPage(
             onOpenArtist = onOpenArtist,
             onOpenTrack = onOpenTrack,
             onOpenLikedSongs = onOpenLikedSongs,
-            onSignOut = {
-                scope.launch {
-                    SpotifyUserSession.signOut()
-                    reload++
-                }
-            },
+            onSignOut = { showSignOut = true },
         )
     }
 
@@ -142,6 +139,23 @@ fun LibraryPage(
             onConnected = {
                 showConnect = false
                 reload++
+            },
+        )
+    }
+
+    if (showSignOut) {
+        ActionDialog(
+            onDismissRequest = { showSignOut = false },
+            icon = Icons.AutoMirrored.Outlined.Logout,
+            title = "Sign out of Spotify?",
+            supportingText = "Your library and liked songs will be unavailable until you sign in again.",
+            confirmText = "Sign out",
+            onConfirm = {
+                showSignOut = false
+                scope.launch {
+                    SpotifyUserSession.signOut()
+                    reload++
+                }
             },
         )
     }
@@ -193,7 +207,10 @@ private fun LibraryContent(
         }
     }
 
+    val listState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
@@ -224,6 +241,8 @@ private fun LibraryContent(
                 LaunchedEffect(visibleShelves.size) { visibleShelfCount += SHELF_PAGE_SIZE }
             }
         }
+    }
+    ListScrollbar(listState, Modifier.align(Alignment.CenterEnd))
     }
 }
 

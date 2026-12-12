@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -29,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.bobbyesp.core.Log
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebTransport
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
+import com.bobbyesp.spowlo.utils.toSpotifySong
 import kotlinx.coroutines.launch
 
 private val navigator = Navigator()
@@ -88,12 +92,14 @@ fun SpowloApp(navigator: Navigator) {
     val runtime = remember { SpotDLRuntime() }
     val manager = remember { DownloadManager(runtime) }
     val tasks by manager.tasks.collectAsState()
+    val library by LibraryStore.songs.collectAsState()
     var runtimeStatus by remember { mutableStateOf(runtime.status()) }
     var setupRunning by remember { mutableStateOf(false) }
     var setupLog by remember { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val search = remember { SearchState() }
+    val settings by SettingsStore.state.collectAsState()
     val railFraction by animateFloatAsState(
         targetValue = if (navigator.current.isDetailPage) 0f else 1f,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -112,8 +118,10 @@ fun SpowloApp(navigator: Navigator) {
                         }
                     }
                 }
-                result.exceptionOrNull()?.let { error ->
-                    setupLog = (setupLog + "\nSetup failed: ${error.message}").takeLast(20_000)
+                if (result.isSuccess) {
+                    SettingsStore.update { it.copy(lastDependencyUpdate = System.currentTimeMillis()) }
+                } else {
+                    setupLog = (setupLog + "\nSetup failed: ${result.exceptionOrNull()?.message}").takeLast(20_000)
                 }
                 runtimeStatus = runtime.status()
                 setupRunning = false
@@ -128,17 +136,29 @@ fun SpowloApp(navigator: Navigator) {
         }
     }
 
-    val onDownloadMany: (List<String>) -> Unit = { urls ->
-        val count = manager.enqueueAll(urls)
+    val onDownloadMany: (List<UserTrack>) -> Unit = { tracks ->
+        val id = manager.enqueueCollection("Liked Songs", tracks.map { it.toSpotifySong() })
         scope.launch {
             snackbar.showSnackbar(
-                if (count > 0) "Added $count track${if (count == 1) "" else "s"} to the download queue"
-                else "Those tracks are already queued"
+                if (id != null) "Added ${tracks.size} songs to the download queue"
+                else "Nothing to download"
             )
         }
     }
 
-    SpowloTheme(dark = isSystemInDarkTheme()) {
+    LaunchedEffect(runtimeStatus.ready) {
+        if (runtimeStatus.ready && !setupRunning && SettingsStore.value.dependencyUpdateDue()) {
+            startSetup()
+        }
+    }
+
+    SpowloTheme(
+        dark = when (settings.themeMode) {
+            "light" -> false
+            "dark" -> true
+            else -> isSystemInDarkTheme()
+        },
+    ) {
         Surface(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize()) {
                 if (railFraction > 0f) {
@@ -173,7 +193,9 @@ fun SpowloApp(navigator: Navigator) {
                                         runtimeReady = runtimeStatus.ready,
                                         onEnqueue = onDownload,
                                         tasks = tasks,
+                                        songs = library,
                                         onOpenQueue = { navigator.select(Screen.Queue) },
+                                        onOpenTrack = { navigator.open(Screen.Track(it)) },
                                         onSearch = { navigator.select(Screen.Search) },
                                     )
                                 }
@@ -205,17 +227,21 @@ fun SpowloApp(navigator: Navigator) {
                                     tasks = tasks,
                                 )
 
-                                Screen.Queue -> Box(Modifier.fillMaxSize().padding(20.dp)) {
-                                    QueuePage(
+                                Screen.Queue -> Box(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+                                    DownloadsPage(
                                         tasks = tasks,
+                                        songs = library,
                                         onCancel = manager::cancel,
-                                        onRetry = manager::retry,
-                                        onRemove = manager::remove,
+                                        onRestart = manager::restart,
+                                        onRedownload = { manager.enqueueRedownload(it) },
+                                        onUpdateMetadata = { manager.enqueueMetadataUpdate(it) },
+                                        onOpenCookies = { navigator.select(Screen.Settings) },
+                                        onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
                                     )
                                 }
 
                                 Screen.Settings -> Box(Modifier.fillMaxSize().padding(20.dp)) {
-                                    SettingsPage(status = runtimeStatus, onSetup = startSetup)
+                                    SettingsPage(status = runtimeStatus, updating = setupRunning, onSetup = startSetup)
                                 }
 
                                 is Screen.Album -> AlbumScreen(
@@ -299,8 +325,8 @@ private fun AppRail(navigator: Navigator) {
         RailItem(
             selected = navigator.root == Screen.Queue,
             onClick = { navigator.select(Screen.Queue) },
-            icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
-            label = "Queue",
+            icon = { Icon(Icons.Filled.DownloadForOffline, contentDescription = null) },
+            label = "Downloads",
         )
         RailItem(
             selected = navigator.root == Screen.Settings,

@@ -26,6 +26,9 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     enum class Status { QUEUED, FETCHING, DOWNLOADING, DONE, ERROR, CANCELED }
 
     @Serializable
+    enum class Kind { NORMAL, REDOWNLOAD, METADATA }
+
+    @Serializable
     data class Task(
         val id: String,
         val url: String,
@@ -39,6 +42,12 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         val error: String = "",
         val filePaths: List<String> = emptyList(),
         val createdAt: Long = System.currentTimeMillis(),
+        val kind: Kind = Kind.NORMAL,
+        val libraryId: Long = 0,
+        val targetPath: String = "",
+        val signInRequired: Boolean = false,
+        val songs: List<SpotifySong> = emptyList(),
+        val overallProgress: Boolean = false,
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -48,60 +57,118 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     val tasks = _tasks.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var worker: Job? = null
+    private val lock = Any()
+    private val running = LinkedHashMap<String, Job>()
+    private val claimedFiles = _tasks.value.flatMapTo(HashSet()) { it.filePaths }
 
     fun enqueue(url: String): String? {
         if (!UrlValidator.isDownloadable(url)) return null
         val task = Task(id = UUID.randomUUID().toString(), url = UrlValidator.normalize(url))
         _tasks.update { listOf(task) + it }
-        persist()
         startWorker()
         return task.id
     }
 
-    fun enqueueAll(urls: List<String>): Int {
-        val known = _tasks.value
-            .filterNot { it.status == Status.CANCELED || it.status == Status.ERROR }
-            .mapTo(HashSet()) { it.url }
-        val tasks = urls.mapNotNull { raw ->
-            val url = UrlValidator.normalize(raw)
-            if (url in known || !UrlValidator.isDownloadable(url)) return@mapNotNull null
-            known += url
-            Task(id = UUID.randomUUID().toString(), url = url)
-        }
-        if (tasks.isEmpty()) return 0
-        _tasks.update { tasks + it }
-        persist()
+    fun enqueueCollection(name: String, songs: List<SpotifySong>): String? {
+        if (songs.isEmpty()) return null
+        val task = Task(
+            id = UUID.randomUUID().toString(),
+            url = "spotify:collection:${UUID.randomUUID()}",
+            title = name,
+            subtitle = "${songs.size} songs",
+            artworkUrl = songs.firstNotNullOfOrNull { it.cover_url.takeIf(String::isNotBlank) }.orEmpty(),
+            songs = songs,
+        )
+        _tasks.update { listOf(task) + it }
         startWorker()
-        return tasks.size
+        return task.id
     }
 
     fun cancel(id: String) {
         runtime.cancel(id)
         update(id) { it.copy(status = Status.CANCELED, error = "Canceled") }
-        persist()
         startWorker()
     }
 
     fun retry(id: String) {
-        update(id) { it.copy(status = Status.QUEUED, progress = 0f, error = "", console = "") }
-        persist()
+        update(id) {
+            it.copy(
+                status = Status.QUEUED,
+                progress = 0f,
+                error = "",
+                console = "",
+                signInRequired = false,
+                overallProgress = false,
+            )
+        }
         startWorker()
     }
 
+    fun restart(id: String) = retry(id)
+
     fun remove(id: String) {
         _tasks.update { list -> list.filterNot { it.id == id } }
-        persist()
+    }
+
+    fun enqueueRedownload(song: DownloadedSong): Boolean = enqueueLibraryTask(song, Kind.REDOWNLOAD)
+
+    fun enqueueMetadataUpdate(song: DownloadedSong): Boolean = enqueueLibraryTask(song, Kind.METADATA)
+
+    private fun enqueueLibraryTask(song: DownloadedSong, kind: Kind): Boolean {
+        if (song.id <= 0L) return false
+        val busy = _tasks.value.any {
+            it.libraryId == song.id && it.kind == kind &&
+                it.status != Status.DONE && it.status != Status.ERROR && it.status != Status.CANCELED
+        }
+        if (busy) return false
+        val task = Task(
+            id = UUID.randomUUID().toString(),
+            url = song.songUrl,
+            title = song.songName,
+            subtitle = song.songAuthor,
+            artworkUrl = song.thumbnailUrl,
+            kind = kind,
+            libraryId = song.id,
+            targetPath = song.songPath,
+        )
+        _tasks.update { listOf(task) + it }
+        startWorker()
+        return true
     }
 
     private fun startWorker() {
-        if (worker?.isActive == true) return
-        worker = scope.launch {
-            while (true) {
-                val next = _tasks.value.firstOrNull { it.status == Status.QUEUED } ?: break
-                runTask(next)
+        scope.launch { dispatch() }
+    }
+
+    private fun dispatch() {
+        synchronized(lock) {
+            val limit = SettingsStore.value.threads.coerceIn(1, 16)
+            while (running.size < limit) {
+                val next = claimNext() ?: break
+                running[next.id] = scope.launch {
+                    try {
+                        runTask(next)
+                    } finally {
+                        synchronized(lock) {
+                            running.remove(next.id)
+                            dispatch()
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun claimNext(): Task? {
+        var claimed: Task? = null
+        _tasks.update { list ->
+            if (claimed != null) return@update list
+            val index = list.indexOfFirst { it.status == Status.QUEUED && it.id !in running }
+            if (index < 0) return@update list
+            claimed = list[index]
+            list.toMutableList().also { it[index] = it[index].copy(status = Status.FETCHING) }
+        }
+        return claimed
     }
 
     private suspend fun runTask(task: Task) {
@@ -109,20 +176,49 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
         val metadataFile = File(DesktopConfig.metadataDir, "${task.id}.spotdl")
         try {
             update(task.id) { it.copy(status = Status.FETCHING) }
-            val songs = resolveSongs(task.url)
+            val libraryEntry = if (task.kind == Kind.NORMAL) null else LibraryStore.byId(task.libraryId)
+            if (task.kind != Kind.NORMAL && libraryEntry == null) {
+                fail(task.id, "This download is no longer in the library.")
+                return
+            }
+            val resolvedTrack = if (task.kind == Kind.NORMAL) null else
+                LibraryMatcher.findTrack(libraryEntry!!)
+            if (task.kind != Kind.NORMAL && resolvedTrack == null) {
+                fail(task.id, "No Spotify match found for this file.")
+                return
+            }
+            val songs = when {
+                task.songs.isNotEmpty() -> task.songs
+                task.kind == Kind.NORMAL -> resolveSongs(task.url)
+                else -> listOf(resolvedTrack!!.toSpotifySong())
+            }
             if (songs.isEmpty()) {
-                fail(task.id, "No tracks found for this link.")
+                if (task.kind == Kind.NORMAL) fail(task.id, "No tracks found for this link.")
                 return
             }
 
-            val preview = SpotifyMetadataFetcher.fetchLinkPreview(task.url)
-            update(task.id) {
-                it.copy(
-                    title = preview?.name ?: songs.firstOrNull()?.name ?: task.url,
-                    subtitle = preview?.subtitle ?: songs.firstOrNull()?.artist.orEmpty(),
-                    artworkUrl = preview?.artworkUrl.orEmpty(),
-                    status = Status.DOWNLOADING,
-                )
+            if (task.kind == Kind.NORMAL) {
+                if (task.songs.isEmpty()) {
+                    val preview = SpotifyMetadataFetcher.fetchLinkPreview(task.url)
+                    update(task.id) {
+                        it.copy(
+                            title = preview?.name ?: songs.firstOrNull()?.name ?: task.url,
+                            subtitle = preview?.subtitle ?: songs.firstOrNull()?.artist.orEmpty(),
+                            artworkUrl = preview?.artworkUrl.orEmpty(),
+                        )
+                    }
+                }
+                update(task.id) { it.copy(status = Status.DOWNLOADING) }
+            } else {
+                update(task.id) {
+                    it.copy(
+                        title = libraryEntry!!.songName.ifBlank { songs.firstOrNull()?.name.orEmpty() },
+                        subtitle = libraryEntry!!.songAuthor,
+                        artworkUrl = libraryEntry!!.thumbnailUrl,
+                        targetPath = libraryEntry!!.songPath,
+                        status = Status.DOWNLOADING,
+                    )
+                }
             }
 
             metadataFile.parentFile?.mkdirs()
@@ -131,17 +227,20 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
             val first = runCatching {
                 runtime.execute(
-                    request = buildRequest(settings, metadataFile, dontFilter = settings.dontFilter),
+                    request = buildRequest(settings, metadataFile, task, dontFilter = settings.dontFilter),
                     processId = task.id,
                     callback = { progress, eta, line -> onLine(task.id, progress, eta, line) },
                 )
             }
 
-            val result = if (first.isFailure && isNotFound(first.exceptionOrNull()) && !settings.dontFilter) {
+            val canRetryWithoutFilter = task.kind != Kind.METADATA
+            val result = if (canRetryWithoutFilter && first.isFailure &&
+                isNotFound(first.exceptionOrNull()) && !settings.dontFilter
+            ) {
                 onLine(task.id, 0f, 0L, "Song not found, retrying without result filtering...")
                 runCatching {
                     runtime.execute(
-                        request = buildRequest(settings, metadataFile, dontFilter = true),
+                        request = buildRequest(settings, metadataFile, task, dontFilter = true),
                         processId = task.id,
                         callback = { progress, eta, line -> onLine(task.id, progress, eta, line) },
                     )
@@ -151,21 +250,50 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
             }
 
             result.fold(
-                onSuccess = {
-                    val files = collectFiles(settings.downloadRoot(), startedAt)
+                onSuccess = { response ->
+                    val console = cleanConsole(response.output)
+                    val files = if (task.kind == Kind.METADATA) {
+                        listOfNotNull(libraryEntry?.songPath?.takeIf { File(it).isFile })
+                    } else {
+                        collectFiles(settings.downloadRoot(), startedAt)
+                    }
+                    when (task.kind) {
+                        Kind.NORMAL -> recordDownloads(songs, files, console)
+                        Kind.REDOWNLOAD -> libraryEntry?.let { entry ->
+                            val updated = resolvedTrack?.let { entry.withTrackFields(it) } ?: entry
+                            LibraryStore.update(
+                                updated.copy(
+                                    songPath = files.firstOrNull() ?: entry.songPath,
+                                    consoleOutput = console,
+                                    downloadedAt = System.currentTimeMillis(),
+                                    extractor = "Spowlo",
+                                )
+                            )
+                        }
+
+                        Kind.METADATA -> libraryEntry?.let { entry ->
+                            val updated = resolvedTrack?.let { entry.withTrackFields(it) } ?: entry
+                            LibraryStore.update(updated.copy(consoleOutput = console, extractor = "Spowlo"))
+                        }
+                    }
                     update(task.id) {
                         it.copy(status = Status.DONE, progress = 1f, filePaths = files)
                     }
-                    persist()
-                    notify("Download finished", "${task.title} (${files.size} file(s))")
+                                if (task.kind == Kind.NORMAL) {
+                        val count = LibraryStore.songs.value.count { it.songPath in files }
+                        notify("Download finished", "${task.title} (${if (count > 0) count else files.size} file(s))")
+                    }
                 },
                 onFailure = { error ->
                     if (error is com.bobbyesp.library.util.exceptions.CanceledException) {
                         update(task.id) { it.copy(status = Status.CANCELED) }
-                        persist()
-                    } else {
-                        fail(task.id, error.message ?: "Download failed")
-                        notify("Download failed", task.title)
+                                    } else {
+                        fail(
+                            task.id,
+                            cleanConsole(error.message ?: "Download failed"),
+                            signInRequired = error.requiresYoutubeSignIn(),
+                        )
+                        if (task.kind == Kind.NORMAL) notify("Download failed", task.title)
                     }
                 },
             )
@@ -190,13 +318,21 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     private fun buildRequest(
         settings: Settings,
         metadataFile: File,
+        task: Task,
         dontFilter: Boolean,
     ): SpotDLRequest {
-        val template = File(settings.downloadRoot(), settings.outputTemplate()).absolutePath
+        val root = settings.downloadRoot()
+        val inPlace = task.kind != Kind.NORMAL && task.targetPath.isNotBlank()
+        val template = if (inPlace) inPlaceTemplate(root, task.targetPath) else
+            File(root, settings.outputTemplate()).absolutePath
+        val format = if (inPlace) File(task.targetPath).extension.ifBlank { settings.audioFormat } else
+            settings.audioFormat
         return SpotDLRequest().apply {
             addOption("download", metadataFile.absolutePath)
             addOption("--output", template)
-            addOption("--format", settings.audioFormat)
+            addOption("--format", format)
+            if (task.kind == Kind.REDOWNLOAD) addOption("--overwrite", "force")
+            if (task.kind == Kind.METADATA) addOption("--overwrite", "metadata")
             addOption("--bitrate", settings.bitrate)
             addOption("--threads", settings.threads)
             if (settings.proxy.isNotBlank()) addOption("--proxy", settings.proxy)
@@ -232,57 +368,118 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
     }
 
     private fun onLine(id: String, progress: Float, eta: Long, line: String) {
+        val totalPercent = TOTAL_PROGRESS.find(line)?.groupValues?.get(1)?.toFloatOrNull()
         update(id) {
+            val next = when {
+                totalPercent != null -> totalPercent / 100f
+                it.overallProgress -> it.progress
+                line.contains('%') -> progress
+                else -> it.progress
+            }
             it.copy(
-                progress = if (line.contains('%')) progress else it.progress,
-                etaSeconds = eta,
+                progress = next.coerceIn(0f, 1f),
+                overallProgress = it.overallProgress || totalPercent != null,
+                etaSeconds = if (totalPercent != null) eta else it.etaSeconds,
                 console = appendConsole(it.console, line),
             )
         }
     }
 
+    // Android drops truncated progress lines and consecutive repeats before storing a log.
+    private fun cleanConsole(raw: String): String {
+        val lines = mutableListOf<String>()
+        raw.split('\n').forEach { line ->
+            val trimmed = line.trimEnd()
+            if (trimmed.contains('…') || lines.lastOrNull() == trimmed) return@forEach
+            lines += trimmed
+        }
+        return lines.joinToString("\n").takeLast(MAX_STORED_LOG)
+    }
+
     private fun appendConsole(current: String, line: String): String {
-        val next = if (current.isEmpty()) line else "$current\n$line"
+        val trimmed = line.trimEnd()
+        if (trimmed.isEmpty() || trimmed.contains('…') || current.lineSequence().lastOrNull() == trimmed) {
+            return current
+        }
+        val next = if (current.isEmpty()) trimmed else "$current\n$trimmed"
         return if (next.length > MAX_CONSOLE) next.takeLast(MAX_CONSOLE) else next
     }
 
-    private fun collectFiles(root: File, startedAt: Long): List<String> = runCatching {
-        root.walkTopDown()
-            .filter { it.isFile && it.extension.lowercase() in audioExtensions }
-            .filter { it.lastModified() >= startedAt - 3_000 }
-            .map { it.absolutePath }
-            .toList()
-    }.getOrDefault(emptyList())
+    private fun collectFiles(root: File, startedAt: Long): List<String> = synchronized(lock) {
+        runCatching {
+            root.walkTopDown()
+                .filter { it.isFile && it.extension.lowercase() in audioExtensions }
+                .filter { it.lastModified() >= startedAt - 3_000 }
+                .map { it.absolutePath }
+                .filter { claimedFiles.add(it) }
+                .toList()
+        }.getOrDefault(emptyList())
+    }
 
     private fun isNotFound(error: Throwable?): Boolean =
         generateSequence(error) { it.cause }
             .mapNotNull { it.message }
             .any { it.contains("LookupError") || it.contains("No results found") }
 
-    private fun fail(id: String, message: String) {
-        update(id) { it.copy(status = Status.ERROR, error = message) }
-        persist()
-    }
-
-    private fun loadHistory(): List<Task> = runCatching {
-        val file = DesktopConfig.historyFile
-        if (!file.isFile) emptyList() else json.decodeFromString<List<Task>>(file.readText())
-    }.getOrDefault(emptyList()).map {
-        if (it.status == Status.QUEUED || it.status == Status.FETCHING || it.status == Status.DOWNLOADING) {
-            it.copy(status = Status.ERROR, error = "Interrupted when Spowlo closed", progress = 0f)
-        } else {
-            it
+    private fun fail(id: String, message: String, signInRequired: Boolean = false) {
+        update(id) {
+            it.copy(status = Status.ERROR, error = cleanConsole(message), signInRequired = signInRequired)
         }
     }
 
-    private fun persist() {
-        runCatching {
-            val file = DesktopConfig.historyFile
-            file.parentFile?.mkdirs()
-            val stored = _tasks.value.take(MAX_HISTORY).map { it.copy(console = it.console.takeLast(4_000)) }
-            file.writeText(json.encodeToString(stored))
-        }
+    private fun inPlaceTemplate(root: File, path: String): String {
+        val file = File(path)
+        val relative = file.absolutePath
+            .removePrefix(root.absolutePath)
+            .trimStart(File.separatorChar)
+            .substringBeforeLast('.')
+        return File(root, "$relative.{output-ext}").absolutePath
     }
+
+    private fun recordDownloads(songs: List<SpotifySong>, files: List<String>, console: String) {
+        if (files.isEmpty()) return
+        val now = System.currentTimeMillis()
+        fun entry(song: SpotifySong, path: String) = DownloadedSong(
+            songName = song.name,
+            songAuthor = song.artists.firstOrNull().orEmpty().ifBlank { song.artist },
+            songUrl = song.url,
+            thumbnailUrl = song.cover_url,
+            songPath = path,
+            songDuration = song.duration,
+            consoleOutput = console,
+            downloadedAt = now,
+        )
+        if (songs.size == 1 && files.size == 1) {
+            LibraryStore.insert(entry(songs.first(), files.first()))
+            return
+        }
+        val keys = files.associateWith { File(it).nameWithoutExtension.matchKey() }
+        val used = mutableSetOf<String>()
+        val entries = songs.mapNotNull { song ->
+            val titleKey = song.name.matchKey()
+            if (titleKey.isEmpty()) return@mapNotNull null
+            val artistKeys = (song.artists + song.artist).map { it.matchKey() }.filter { it.isNotEmpty() }
+            val candidates = files.filter { path ->
+                path !in used && keys.getValue(path).contains(titleKey)
+            }
+            val match = candidates.firstOrNull { path -> artistKeys.any { keys.getValue(path).contains(it) } }
+                ?: candidates.firstOrNull()
+                ?: return@mapNotNull null
+            used += match
+            entry(song, match)
+        }
+        LibraryStore.insertAll(entries)
+    }
+
+    private fun String.matchKey(): String = lowercase().filter { it.isLetterOrDigit() }
+
+    private fun Throwable.requiresYoutubeSignIn(): Boolean =
+        generateSequence(this) { it.cause }.any {
+            YOUTUBE_AUTH_REGEX.containsMatchIn(it.message.orEmpty())
+        }
+
+    // The queue is session state, like on Android, the library is what survives a restart.
+    private fun loadHistory(): List<Task> = emptyList()
 
     private fun update(id: String, block: (Task) -> Task) {
         _tasks.update { list -> list.map { if (it.id == id) block(it) else it } }
@@ -297,6 +494,12 @@ class DownloadManager(private val runtime: SpotDLRuntime) {
 
     private companion object {
         private const val MAX_CONSOLE = 100_000
-        private const val MAX_HISTORY = 100
+        private const val MAX_STORED_LOG = 100_000
+        // spotDL only draws this bar for collections larger than four songs.
+        private val TOTAL_PROGRESS = Regex("^\\s*Total\\s+\\d+/\\d+\\s+complete.*?(\\d+)%")
+        private val YOUTUBE_AUTH_REGEX = Regex(
+            "sign in to confirm|cookies are no longer valid",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }

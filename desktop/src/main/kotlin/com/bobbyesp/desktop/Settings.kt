@@ -35,6 +35,12 @@ data class Settings(
     val pythonPath: String = "",
     val ffmpegPath: String = "",
     val spDc: String = "",
+    val themeMode: String = "system",
+    val artworkColors: Boolean = true,
+    val updateFrequency: String = "Daily",
+    val lastDependencyUpdate: Long = 0L,
+    val librarySort: Int = 0,
+    val notificationHintDismissed: Boolean = false,
 )
 
 object SettingsStore {
@@ -62,6 +68,16 @@ object SettingsStore {
 
 fun Settings.outputTemplate(): String =
     (if (splitByMainArtist) "{artist}/" else "") + outputFormat
+
+fun Settings.dependencyUpdateDue(now: Long = System.currentTimeMillis()): Boolean {
+    val interval = when (updateFrequency) {
+        "Daily" -> 24L * 60 * 60 * 1000
+        "Weekly" -> 7L * 24 * 60 * 60 * 1000
+        "Monthly" -> 30L * 24 * 60 * 60 * 1000
+        else -> return false
+    }
+    return lastDependencyUpdate == 0L || now - lastDependencyUpdate >= interval
+}
 
 fun Settings.downloadRoot(): File = File(downloadDir).apply { mkdirs() }
 

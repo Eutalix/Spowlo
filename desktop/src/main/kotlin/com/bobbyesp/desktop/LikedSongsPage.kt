@@ -50,7 +50,7 @@ fun LikedSongsPage(
     onBack: () -> Unit,
     onOpenTrack: (String) -> Unit,
     onDownload: (String) -> Unit,
-    onDownloadMany: (List<String>) -> Unit,
+    onDownloadMany: (List<UserTrack>) -> Unit,
     tasks: List<DownloadManager.Task>,
 ) {
     val tracks = remember { mutableStateListOf<UserTrack>() }
@@ -149,7 +149,7 @@ fun LikedSongsPage(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Button(
-                            onClick = { onDownloadMany(tracks.map { it.url }) },
+                            onClick = { onDownloadMany(tracks.toList()) },
                             enabled = tracks.isNotEmpty(),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),

@@ -11,6 +11,39 @@ kotlin {
     jvmToolchain(17)
 }
 
+val desktopVersion = "2.0.0"
+
+val gitCommitHash: String = System.getenv("GITHUB_SHA")?.take(7)
+    ?: runCatching {
+        providers.exec {
+            commandLine("git", "rev-parse", "--short=7", "HEAD")
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("nogit")
+
+val generateBuildInfo by tasks.registering {
+    val outputDir = layout.buildDirectory.dir("generated/buildInfo/kotlin")
+    inputs.property("version", desktopVersion)
+    inputs.property("commit", gitCommitHash)
+    outputs.dir(outputDir)
+    doLast {
+        val dir = outputDir.get().dir("com/bobbyesp/desktop").asFile
+        dir.mkdirs()
+        dir.resolve("BuildInfo.kt").writeText(
+            """
+            package com.bobbyesp.desktop
+
+            object BuildInfo {
+                const val VERSION = "$desktopVersion"
+                const val COMMIT = "$gitCommitHash"
+                const val VERSION_NAME = "$desktopVersion-$gitCommitHash"
+            }
+            """.trimIndent() + "\n"
+        )
+    }
+}
+
+kotlin.sourceSets.getByName("main").kotlin.srcDir(generateBuildInfo)
+
 dependencies {
     implementation(project(":core"))
 
@@ -35,7 +68,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
             packageName = "Spowlo"
-            packageVersion = "2.0.0"
+            packageVersion = desktopVersion
             modules("java.sql")
         }
     }

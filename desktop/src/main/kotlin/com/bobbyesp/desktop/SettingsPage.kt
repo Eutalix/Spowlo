@@ -1,160 +1,379 @@
 package com.bobbyesp.desktop
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.collectAsState
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyUserSession
-import javax.swing.JFileChooser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private val formats = listOf("mp3", "flac", "ogg", "opus", "m4a", "wav")
 private val bitrates = listOf("auto", "128k", "160k", "192k", "256k", "320k")
+private val audioProviderOptions = listOf("YouTube", "YouTube Music", "Soundcloud", "Bandcamp", "Piped")
+private val lyricProviderOptions = listOf("Synced", "Genius", "Musixmatch", "AZLyrics")
+private val threadOptions = listOf("1", "2", "4", "6", "8", "12", "16")
+private val themeOptions = listOf("System", "Light", "Dark")
+private val updateFrequencies = listOf("Daily", "Weekly", "Monthly", "Disabled")
 
 @Composable
-fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
+fun SettingsPage(status: SpotDLRuntime.Status, updating: Boolean, onSetup: () -> Unit) {
     val settings by SettingsStore.state.collectAsState()
     var showConnect by remember { mutableStateOf(false) }
+    var showSignOut by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     fun save(block: (Settings) -> Settings) = SettingsStore.update(block)
 
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
-        Section("Output") {
-            PathRow(
+        SettingsSection("Spotify account") {
+            SettingsRow(title = if (settings.spDc.isBlank()) "Not signed in" else "Signed in") {
+                Button(onClick = { showConnect = true }) {
+                    Text(if (settings.spDc.isBlank()) "Connect" else "Reconnect")
+                }
+            }
+            var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
+            SettingsTextField(
+                label = "sp_dc cookie",
+                value = cookie,
+                onValueChange = { cookie = it },
+                placeholder = "Paste the sp_dc cookie from open.spotify.com",
+                masked = true,
+                trailing = {
+                    TextButton(
+                        onClick = {
+                            save { it.copy(spDc = cookie.trim()) }
+                            SpotifyUserSession.invalidate()
+                        },
+                        enabled = cookie.trim() != settings.spDc,
+                    ) { Text("Save") }
+                },
+            )
+            if (settings.spDc.isNotBlank()) {
+                SettingsRow(
+                    title = "Sign out",
+                    onClick = { showSignOut = true },
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Logout,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        SettingsSection("Appearance") {
+            SettingsDropdownRow(
+                title = "Theme",
+                value = settings.themeMode.replaceFirstChar { it.uppercase() },
+                options = themeOptions,
+                onSelect = { value -> save { it.copy(themeMode = value.lowercase()) } },
+            )
+            SettingsSwitchRow(
+                title = "Artwork colours",
+                checked = settings.artworkColors,
+                onChange = { value -> save { it.copy(artworkColors = value) } },
+            )
+        }
+
+        SettingsSection("Downloads") {
+            SettingsPathField(
                 label = "Download folder",
                 value = settings.downloadDir,
                 onChange = { path -> save { it.copy(downloadDir = path) } },
                 directory = true,
+                extra = {
+                    TextButton(onClick = { openFolder(settings.downloadDir) }) { Text("Open") }
+                },
             )
-            DropdownRow("Format", settings.audioFormat, formats) { value ->
-                save { it.copy(audioFormat = value) }
-            }
-            DropdownRow("Bitrate", settings.bitrate, bitrates) { value ->
-                save { it.copy(bitrate = value) }
-            }
-            TextRow("File template", settings.outputFormat) { value ->
-                save { it.copy(outputFormat = value) }
-            }
-            SwitchRow("Split by main artist", settings.splitByMainArtist) { value ->
-                save { it.copy(splitByMainArtist = value) }
-            }
+            SettingsTextField(
+                label = "File name template",
+                value = settings.outputFormat,
+                onValueChange = { value -> save { it.copy(outputFormat = value) } },
+                placeholder = "{artists} - {title}.{output-ext}",
+            )
+            SettingsSwitchRow(
+                title = "Split by main artist",
+                checked = settings.splitByMainArtist,
+                onChange = { value -> save { it.copy(splitByMainArtist = value) } },
+            )
+            SettingsSwitchRow(
+                title = "Playlist numbering",
+                checked = settings.playlistNumbering,
+                onChange = { value -> save { it.copy(playlistNumbering = value) } },
+            )
         }
 
-        Section("Download") {
-            TextRow("Threads", settings.threads.toString()) { value ->
-                value.toIntOrNull()?.let { count -> save { it.copy(threads = count.coerceIn(1, 16)) } }
+        SettingsSection("Audio") {
+            SettingsRow(title = "Providers") {}
+            SettingsChips(
+                options = audioProviderOptions,
+                selected = settings.audioProviders,
+                onToggle = { provider ->
+                    save {
+                        it.copy(
+                            audioProviders = if (provider in it.audioProviders) {
+                                it.audioProviders - provider
+                            } else {
+                                it.audioProviders + provider
+                            }
+                        )
+                    }
+                },
+            )
+            SettingsDropdownRow(
+                title = "Audio format",
+                value = settings.audioFormat,
+                options = formats,
+                onSelect = { value -> save { it.copy(audioFormat = value) } },
+            )
+            SettingsDropdownRow(
+                title = "Audio quality",
+                value = settings.bitrate,
+                options = bitrates,
+                onSelect = { value -> save { it.copy(bitrate = value) } },
+            )
+            SettingsSwitchRow(
+                title = "SponsorBlock",
+                checked = settings.sponsorBlock,
+                onChange = { value -> save { it.copy(sponsorBlock = value) } },
+            )
+        }
+
+        SettingsSection("Lyrics and metadata") {
+            SettingsSwitchRow(
+                title = "Download lyrics",
+                checked = settings.downloadLyrics,
+                onChange = { value -> save { it.copy(downloadLyrics = value) } },
+            )
+            if (settings.downloadLyrics) {
+                SettingsRow(title = "Providers") {}
+                SettingsChips(
+                    options = lyricProviderOptions,
+                    selected = settings.lyricProviders,
+                    onToggle = { provider ->
+                        save {
+                            it.copy(
+                                lyricProviders = if (provider in it.lyricProviders) {
+                                    it.lyricProviders - provider
+                                } else {
+                                    it.lyricProviders + provider
+                                }
+                            )
+                        }
+                    },
+                )
             }
-            TextRow("Proxy", settings.proxy) { value -> save { it.copy(proxy = value) } }
-            PathRow(
+            SettingsSwitchRow(
+                title = "Generate .lrc",
+                checked = settings.generateLrc,
+                onChange = { value -> save { it.copy(generateLrc = value) } },
+            )
+            SettingsSwitchRow(
+                title = "Skip album art",
+                checked = settings.skipAlbumArt,
+                onChange = { value -> save { it.copy(skipAlbumArt = value) } },
+            )
+        }
+
+        SettingsSection("Matching") {
+            SettingsSwitchRow(
+                title = "Only verified results",
+                checked = settings.onlyVerifiedResults,
+                onChange = { value -> save { it.copy(onlyVerifiedResults = value) } },
+            )
+            SettingsSwitchRow(
+                title = "Skip explicit tracks",
+                checked = settings.skipExplicit,
+                onChange = { value -> save { it.copy(skipExplicit = value) } },
+            )
+            SettingsSwitchRow(
+                title = "Retry without filtering",
+                checked = settings.dontFilter,
+                onChange = { value -> save { it.copy(dontFilter = value) } },
+            )
+        }
+
+        SettingsSection("Network and performance") {
+            SettingsDropdownRow(
+                title = "Threads",
+                value = settings.threads.toString(),
+                options = threadOptions,
+                onSelect = { value -> value.toIntOrNull()?.let { count -> save { it.copy(threads = count) } } },
+            )
+            SettingsTextField(
+                label = "Proxy",
+                value = settings.proxy,
+                onValueChange = { value -> save { it.copy(proxy = value) } },
+                placeholder = "http://host:port",
+            )
+            SettingsPathField(
                 label = "yt-dlp cookies file",
                 value = settings.cookiesFile,
                 onChange = { path -> save { it.copy(cookiesFile = path) } },
+                directory = false,
             )
-            SwitchRow("Retry without result filtering", settings.dontFilter) { value ->
-                save { it.copy(dontFilter = value) }
-            }
-            SwitchRow("Download lyrics", settings.downloadLyrics) { value ->
-                save { it.copy(downloadLyrics = value) }
-            }
-            SwitchRow("SponsorBlock", settings.sponsorBlock) { value ->
-                save { it.copy(sponsorBlock = value) }
-            }
-            SwitchRow("Only verified results", settings.onlyVerifiedResults) { value ->
-                save { it.copy(onlyVerifiedResults = value) }
-            }
-            SwitchRow("Skip explicit tracks", settings.skipExplicit) { value ->
-                save { it.copy(skipExplicit = value) }
-            }
-            SwitchRow("Generate .lrc", settings.generateLrc) { value ->
-                save { it.copy(generateLrc = value) }
-            }
-            SwitchRow("Skip album art", settings.skipAlbumArt) { value ->
-                save { it.copy(skipAlbumArt = value) }
-            }
-            SwitchRow("Playlist numbering", settings.playlistNumbering) { value ->
-                save { it.copy(playlistNumbering = value) }
-            }
-            SwitchRow("Notify on finish", settings.notifyOnFinish) { value ->
-                save { it.copy(notifyOnFinish = value) }
-            }
         }
 
-        Section("Spotify account") {
-            var cookie by remember(settings.spDc) { mutableStateOf(settings.spDc) }
-            Text(
-                "Sign in through your browser, or paste the sp_dc cookie below.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SettingsSection("Notifications") {
+            SettingsSwitchRow(
+                title = "Notify when a download finishes",
+                checked = settings.notifyOnFinish,
+                onChange = { value -> save { it.copy(notifyOnFinish = value) } },
             )
-            Button(onClick = { showConnect = true }) { Text("Connect Spotify") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = cookie,
-                    onValueChange = { cookie = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text("sp_dc") },
-                    visualTransformation = PasswordVisualTransformation(),
+        }
+
+        SettingsSection("Updates and runtime") {
+            SettingsDropdownRow(
+                title = "Dependency updates",
+                value = settings.updateFrequency,
+                options = updateFrequencies,
+                onSelect = { value -> save { it.copy(updateFrequency = value) } },
+            )
+            SettingsRow(title = "Last check") {
+                Text(
+                    lastUpdateLabel(settings.lastDependencyUpdate),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(10.dp))
-                Button(onClick = {
-                    save { it.copy(spDc = cookie.trim()) }
-                    SpotifyUserSession.invalidate()
-                }) {
-                    Text("Save")
+            }
+            SettingsRow(title = "Status") {
+                Text(
+                    status.detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (status.detail == "Ready") {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                )
+            }
+            SettingsRow(
+                title = "Update now",
+                onClick = onSetup,
+            ) {
+                if (updating) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            Text(
-                if (settings.spDc.isBlank()) "Not signed in" else "Cookie saved",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsTextField(
+                label = "Python path override",
+                value = settings.pythonPath,
+                onValueChange = { value -> save { it.copy(pythonPath = value.trim()) } },
+            )
+            SettingsTextField(
+                label = "ffmpeg path override",
+                value = settings.ffmpegPath,
+                onValueChange = { value -> save { it.copy(ffmpegPath = value.trim()) } },
             )
         }
 
-        Section("Runtime") {
-            Text(status.detail, style = MaterialTheme.typography.bodyMedium)
-            if (status.python != null) {
-                Text("Python: ${status.python}", style = MaterialTheme.typography.bodySmall)
+        SettingsSection("About") {
+            val clipboard = LocalClipboardManager.current
+            var copied by remember { mutableStateOf(false) }
+            SettingsRow(
+                title = "Version",
+                onClick = {
+                    scope.launch {
+                        val report = withContext(Dispatchers.IO) { versionReport(status) }
+                        clipboard.setText(AnnotatedString(report))
+                        copied = true
+                        delay(1600)
+                        copied = false
+                    }
+                },
+            ) {
+                Text(
+                    if (copied) "Copied" else BuildInfo.VERSION_NAME,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            if (status.ffmpeg != null) {
-                Text("ffmpeg: ${status.ffmpeg}", style = MaterialTheme.typography.bodySmall)
+            SettingsRow(
+                title = "Project page",
+                onClick = { openExternal("https://github.com/Eutalix/Spowlo") },
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Button(onClick = onSetup) { Text("Run setup / update dependencies") }
-            TextRow("Python path override", settings.pythonPath) { value ->
-                save { it.copy(pythonPath = value.trim()) }
+            SettingsRow(
+                title = "spotDL",
+                onClick = { openExternal("https://github.com/spotDL/spotify-downloader") },
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            TextRow("ffmpeg path override", settings.ffmpegPath) { value ->
-                save { it.copy(ffmpegPath = value.trim()) }
+            SettingsRow(
+                title = "Application data",
+                onClick = { openFolder(DesktopConfig.dataDir.absolutePath) },
+            ) {
+                Icon(
+                    Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+
+        Spacer(Modifier.padding(bottom = 24.dp))
+    }
+    ColumnScrollbar(scroll, Modifier.align(Alignment.CenterEnd))
     }
 
     if (showConnect) {
@@ -163,83 +382,71 @@ fun SettingsPage(status: SpotDLRuntime.Status, onSetup: () -> Unit) {
             onConnected = { showConnect = false },
         )
     }
-}
 
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
-    }
-}
-
-@Composable
-private fun TextRow(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        label = { Text(label) },
-    )
-}
-
-@Composable
-private fun PathRow(label: String, value: String, onChange: (String) -> Unit, directory: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            label = { Text(label) },
+    if (showSignOut) {
+        ActionDialog(
+            onDismissRequest = { showSignOut = false },
+            icon = Icons.AutoMirrored.Outlined.Logout,
+            title = "Sign out?",
+            confirmText = "Sign out",
+            onConfirm = {
+                showSignOut = false
+                save { it.copy(spDc = "") }
+                scope.launch { SpotifyUserSession.signOut() }
+                SpotifyUserSession.invalidate()
+            },
         )
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = {
-            val picked = pickPath(value, directory)
-            if (picked != null) onChange(picked)
-        }) { Text("Browse") }
     }
 }
 
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
+private fun versionReport(status: SpotDLRuntime.Status): String = buildString {
+    append("App version: ${BuildInfo.VERSION_NAME}\n")
+    append(
+        "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} " +
+            "(${System.getProperty("os.arch")})\n"
+    )
+    append("Java: ${System.getProperty("java.version")} (${System.getProperty("java.home")})\n")
+    append("Python: ${commandVersion(status.python, "-V")}\n")
+    append("ffmpeg: ${commandVersion(status.ffmpeg, "-version")}\n")
+    append("Dependencies:\n")
+    dependencyVersions(status.python).forEach { line -> append("  $line\n") }
 }
 
-@Composable
-private fun DropdownRow(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f))
-        androidx.compose.foundation.layout.Box {
-            TextButton(onClick = { expanded = true }) { Text(value) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = {
-                            expanded = false
-                            onSelect(option)
-                        },
-                    )
-                }
-            }
-        }
-    }
+private fun commandVersion(path: String?, arg: String): String {
+    if (path == null) return "not found"
+    val line = runCatching {
+        val process = ProcessBuilder(path, arg).redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().use { it.readLine() }
+    }.getOrNull() ?: return "$path (unknown version)"
+    return "$line ($path)"
 }
 
-private fun pickPath(initial: String, directory: Boolean): String? {
-    val chooser = JFileChooser(initial.ifBlank { null }).apply {
-        fileSelectionMode = if (directory) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
-    }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-        chooser.selectedFile?.absolutePath
+private fun dependencyVersions(python: String?): List<String> {
+    if (python == null) return listOf("not installed")
+    val output = runCatching {
+        val process = ProcessBuilder(python, "-m", "pip", "freeze").redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().use { it.readText() }
+    }.getOrNull()
+    return output
+        ?.lineSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.sorted()
+        ?.toList()
+        .orEmpty()
+        .ifEmpty { listOf("not installed") }
+}
+
+private fun lastUpdateLabel(timestamp: Long): String =
+    if (timestamp <= 0L) {
+        "Not checked yet"
     } else {
-        null
+        DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+            .format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
     }
 
+private fun openFolder(path: String) {
+    val dir = File(path)
+    if (!dir.exists()) dir.mkdirs()
+    openPath(dir.absolutePath)
 }

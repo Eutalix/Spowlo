@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,8 +101,9 @@ fun MetadataScreen(
     val surface = MaterialTheme.colorScheme.surface
     val barColor = lerp(Color.Transparent, surface, scrolled)
     val barAlpha by animateFloatAsState(scrolled, label = "barTitle")
+    val settings by SettingsStore.state.collectAsState()
 
-    ArtworkColorTheme(seed) {
+    ArtworkColorTheme(if (settings.artworkColors) seed else null) {
         Box(modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - scrolled }) {
                 if (backdrop != null) backdrop() else ArtworkBackdrop(artworkUrl)
@@ -131,6 +133,7 @@ fun MetadataScreen(
                 }
                 Box(Modifier.weight(1f)) {
                     content(listState)
+                    ListScrollbar(listState, Modifier.align(Alignment.CenterEnd))
                 }
             }
         }

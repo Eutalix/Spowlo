@@ -7,6 +7,22 @@ import com.adamratzman.spotify.models.SimpleAlbum
 import com.adamratzman.spotify.models.SimpleTrack
 import com.adamratzman.spotify.models.Track
 import com.bobbyesp.library.domain.model.SpotifySong
+import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.UserTrack
+
+fun UserTrack.toSpotifySong(): SpotifySong {
+    val names = artists.split(", ").filter { it.isNotBlank() }
+    return SpotifySong(
+        name = name,
+        artist = names.firstOrNull().orEmpty(),
+        artists = names,
+        album_name = albumName,
+        duration = durationMs / 1000.0,
+        cover_url = imageUrl,
+        url = url,
+        song_id = id,
+        explicit = explicit,
+    )
+}
 
 fun Track.toSpotifySong(fullAlbum: Album? = null, fullArtist: Artist? = null): SpotifySong {
     val releaseDate = album.releaseDateOrNull()
