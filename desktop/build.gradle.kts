@@ -432,7 +432,7 @@ val packageAppImage by tasks.registering {
                 Type=Application
                 Name=Spowlo
                 GenericName=Spotify Downloader
-                Comment=Download music from Spotify
+                Comment=Download music from Spotify, powered by spotDL
                 Exec=Spowlo
                 Icon=spowlo
                 Terminal=false
@@ -528,7 +528,7 @@ val packageNative by tasks.registering {
                 Type=Application
                 Name=Spowlo
                 GenericName=Spotify Downloader
-                Comment=Download music from Spotify
+                Comment=Download music from Spotify, powered by spotDL
                 Exec=/opt/spowlo/bin/Spowlo %U
                 TryExec=/opt/spowlo/bin/Spowlo
                 Icon=spowlo
@@ -662,10 +662,10 @@ val prepareWindowsLib by tasks.registering(Sync::class) {
 
 val packageWindowsPortable by tasks.registering(Zip::class) {
     group = "distribution"
-    description = "Builds a portable Windows x64 zip, the target machine needs Java 17+, Python and ffmpeg"
+    description = "Builds the portable Windows x64 zip (dev artifact), the target machine needs Java 17+, Python and ffmpeg"
     dependsOn(tasks.named("jar"), prepareWindowsLib)
 
-    archiveFileName.set("Spowlo-$desktopVersion-$gitCommitHash-windows-x64.zip")
+    archiveFileName.set("Spowlo-$desktopVersion-$gitCommitHash-windows-x64-portable.zip")
     destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/windows"))
 
     into("Spowlo") {
@@ -676,5 +676,56 @@ val packageWindowsPortable by tasks.registering(Zip::class) {
             into("qjs")
             rename { "qjs.exe" }
         }
+    }
+}
+
+val windowsInstallerPayload by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Unpacks the portable Windows zip for the NSIS installer"
+    dependsOn(packageWindowsPortable)
+
+    from(provider { zipTree(packageWindowsPortable.get().archiveFile.get().asFile) })
+    into(layout.buildDirectory.dir("windows/installer/payload"))
+}
+
+val packageWindowsInstaller by tasks.registering {
+    group = "distribution"
+    description = "Builds the Windows x64 NSIS installer, needs makensis (NSIS 3)"
+    dependsOn(windowsInstallerPayload)
+
+    val payload = layout.buildDirectory.dir("windows/installer/payload/Spowlo")
+    val icon = layout.projectDirectory.file("packaging/windows/spowlo.ico")
+    val script = layout.projectDirectory.file("packaging/windows/installer.nsi")
+    val output = layout.buildDirectory.file(
+        "compose/binaries/windows/Spowlo-$desktopVersion-$gitCommitHash-windows-x64-setup.exe"
+    )
+    inputs.dir(payload)
+    inputs.file(icon)
+    inputs.file(script)
+    outputs.file(output)
+
+    doLast {
+        val out = output.get().asFile
+        out.parentFile.mkdirs()
+        out.delete()
+        val sizeKb = payload.get().asFile.walkTopDown()
+            .filter { it.isFile }
+            .sumOf { it.length() } / 1024
+        try {
+            execCommand(
+                System.getenv("MAKENSIS") ?: "makensis",
+                "-DAPP_VERSION=$desktopVersion",
+                "-DAPP_COMMIT=$gitCommitHash",
+                "-DAPP_VERSION4=$desktopVersion.0",
+                "-DAPP_SIZE_KB=$sizeKb",
+                "-DAPP_PAYLOAD=${payload.get().asFile.path}",
+                "-DAPP_ICON=${icon.asFile.path}",
+                "-DOUT_FILE=${out.path}",
+                script.asFile.path,
+            )
+        } catch (error: java.io.IOException) {
+            error("makensis not found, install NSIS or set MAKENSIS to the binary path (${error.message})")
+        }
+        logger.lifecycle("Installer: ${out.path}")
     }
 }

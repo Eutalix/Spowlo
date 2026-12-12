@@ -24,6 +24,7 @@ internal sealed interface InstanceMessage {
 internal class SingleInstance {
     private val socket = File(DesktopConfig.runtimeDir, "instance.sock")
     private val lockFile = File(DesktopConfig.runtimeDir, "instance.lock")
+    private val pidFile = File(DesktopConfig.runtimeDir, "instance.pid")
     private val channel = Channel<InstanceMessage>(Channel.UNLIMITED)
     private var lockChannel: FileChannel? = null
     private var lock: FileLock? = null
@@ -45,6 +46,8 @@ internal class SingleInstance {
         }
         lockChannel = fileChannel
         lock = acquired
+        runCatching { pidFile.writeText(ProcessHandle.current().pid().toString()) }
+        Runtime.getRuntime().addShutdownHook(Thread { runCatching { pidFile.delete() } })
         val server = runCatching { serve() }.getOrNull()
         if (server == null) {
             Log.w("SingleInstance", "Could not start the instance socket")
