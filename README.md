@@ -20,6 +20,7 @@ A Spotify songs downloader powered by [spotDL](https://github.com/spotDL/spotify
 Spowlo is back, now as a joint effort between **SomeRedstone** and **Eutalix**.
 
 The download pipeline no longer depends on Spotify's official Web API credentials. Metadata is fetched straight from Spotify's web player through a WebView and passed to spotDL, so downloads keep working even though the old shared keys were revoked.
+
 ## 📸 Screenshots
 
 <div align="center">
@@ -30,37 +31,29 @@ The download pipeline no longer depends on Spotify's official Web API credential
 </div>
 </div>
 
-## ⚠️ Content Warning
-Spowlo uses YT Music and YouTube to download the songs. This is because Spotify DRM bypassing can lead to an account ban and legal issues. If YT Music isn't available in your country, don't worry, you can still use YouTube as audio provider or use a VPN. We are working on making a regional bypass so don't matter your region. Thank you for understanding.
-
 ## 🔮 Features
 
-- Download songs from Spotify thanks to the [spotDL](https://github.com/spotDL/spotify-downloader/) library.
+- Android, Linux and Windows support.
+- Download from a Spotify link or a plain search query.
+- Download full playlists, albums, and entire artist discographies in one go.
+- Browse your Spotify library and homepage suggestions (yes, the exact suggestions from your home screen. Try it out, you'll be surprised).
+- Embed cover art, metadata and synced lyrics into the downloaded files.
+- Material You dynamic colour theming.
 
-- Downloading without links, just a search query 
+## ⬇️ Download
 
-- Download full playlists with just one click.
+Spowlo runs on Android, Linux and Windows. Get the build for your platform from [GitHub releases](https://github.com/Eutalix/Spowlo/releases/latest).
 
-- Embed synced lyrics into the downloaded songs.
+**Android (arm64-v8a, x86_64)**
 
-- Easy to use and user-friendly.
-
-- [Material Design 3](https://m3.material.io/) style UI, with dynamic color theme.
-
-- MAD: UI and logic written purely on Kotlin. It's used just an activity and composable destinations and deep links thanks to the navigation library.
-
-## ⬇️Download
-
-Spowlo is mainly distributed as an **ARM64-v8a** APK.
-
-- Download the latest stable version from [GitHub releases](https://github.com/Eutalix/Spowlo/releases/latest)
+Use `Spowlo-*-arm64-v8a-release.apk`. Requires Android 8.0 or newer. There's also an x86_64 version, though there are no plans to maintain it long term.
 
 <details>
 <summary><b>Linux (x86_64)</b></summary>
 
-Grab the `.deb`, `.rpm`, `.pkg.tar.zst` or `.AppImage` from [GitHub releases](https://github.com/Eutalix/Spowlo/releases/latest).
+Grab the `.deb`, `.rpm`, `.pkg.tar.zst` or `.AppImage`.
 
-**Debian-based (Ubuntu, Mint, Pop!_OS, etc.)**
+**Debian-based (Ubuntu, Mint, Pop!_OS, ...)**
 ```bash
 sudo apt install python3 python3-venv ffmpeg
 sudo apt install ./spowlo_*_amd64.deb
@@ -72,18 +65,37 @@ sudo dnf install python3 ffmpeg
 sudo dnf install ./spowlo-*.x86_64.rpm
 ```
 
-**Arch-based (eg. CachyOS)**
+**Arch-based (e.g. CachyOS)**
 ```bash
 sudo pacman -S --needed python ffmpeg
 sudo pacman -U ./spowlo-*.pkg.tar.zst
 ```
 
-**AppImage (portable for pretty much any distro)**
+**AppImage (pretty much any distro)**
 ```bash
-# install python3, python3-venv and ffmpeg with your package manager
+# install python3, python3-venv and ffmpeg first
 chmod +x Spowlo-*.AppImage
 ./Spowlo-*.AppImage
 ```
+
+</details>
+
+<details>
+<summary><b>Windows (x86_64)</b></summary>
+
+Grab `Spowlo-*-windows-x64-setup.exe`.
+
+The setup needs Java 17 or newer to start. If it can't find one, it offers to install Eclipse Temurin 21 with winget.
+
+The setup wizard can install Python 3.10+ and FFmpeg for you. To install everything first (PowerShell):
+
+```powershell
+winget install -e --id EclipseAdoptium.Temurin.21.JRE
+winget install -e --id Python.Python.3.12
+winget install -e --id Gyan.FFmpeg.Essentials
+```
+
+Run the `.exe`, pick the install and download folders, and choose which shortcuts you want. It installs per user in `%LOCALAPPDATA%\Programs\Spowlo` and adds an uninstaller (which you won't use, probably).
 
 </details>
 
