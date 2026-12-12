@@ -452,7 +452,7 @@ fun SettingsPage(
                     Text(
                         status.detail,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (status.detail == "Ready") {
+                        color = if (status.ready) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.error

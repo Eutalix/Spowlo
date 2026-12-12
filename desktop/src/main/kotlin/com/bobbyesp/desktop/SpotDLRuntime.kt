@@ -1,5 +1,8 @@
 package com.bobbyesp.desktop
 
+import com.bobbyesp.desktop.setup.wingetFfmpeg
+import com.bobbyesp.spowlo.resources.Res
+import com.bobbyesp.spowlo.resources.*
 import com.bobbyesp.library.RunnerScripts
 import com.bobbyesp.library.SpotDLRequest
 import com.bobbyesp.library.SpotDLResponse
@@ -65,18 +68,22 @@ class SpotDLRuntime {
     }
 
     fun status(): Status {
-        val python = DesktopConfig.venvPython.takeIf { it.canExecute() }
+        val python = DesktopConfig.venvPython.takeIf { it.canExecute() && venvHealthy() }
         val ffmpeg = findFfmpeg()
         val runner = DesktopConfig.runnerFile.takeIf { it.isFile }
         val ready = python != null && ffmpeg != null && runner != null
         val detail = when {
-            python == null -> "Python environment is not set up"
-            ffmpeg == null -> "ffmpeg was not found on PATH"
-            runner == null -> "Download runner is missing"
-            else -> "Ready"
+            python == null -> desktopString(Res.string.runtime_status_no_python)
+            ffmpeg == null -> desktopString(Res.string.runtime_status_no_ffmpeg)
+            runner == null -> desktopString(Res.string.runtime_status_no_runner)
+            else -> desktopString(Res.string.runtime_status_ready)
         }
         return Status(ready, python?.absolutePath, ffmpeg?.absolutePath, detail)
     }
+
+    fun systemPythonFile(): File? = findSystemPython()
+
+    fun systemFfmpegFile(): File? = findFfmpeg()
 
     fun jsRuntimeArgument(): String? {
         val bundled = bundledJsRuntime()
@@ -111,13 +118,12 @@ class SpotDLRuntime {
     suspend fun setup(onLine: (String) -> Unit): Status = withContext(Dispatchers.IO) {
         DesktopConfig.ensure()
         val systemPython = findSystemPython()
-            ?: throw IllegalStateException(
-                "No Python 3.10+ interpreter found. Install one or set the path in settings."
-            )
+            ?: throw IllegalStateException(desktopString(Res.string.runtime_no_python_interpreter))
         onLine("Using ${systemPython.absolutePath}")
 
-        if (!DesktopConfig.venvPython.canExecute()) {
+        if (!DesktopConfig.venvPython.canExecute() || !venvHealthy()) {
             onLine("Creating virtual environment...")
+            runCatching { DesktopConfig.venvDir.deleteRecursively() }
             runCommand(listOf(systemPython.absolutePath, "-m", "venv", DesktopConfig.venvDir.absolutePath), onLine)
         }
 
@@ -294,6 +300,18 @@ class SpotDLRuntime {
         return null
     }
 
+    private fun venvHealthy(): Boolean {
+        if (!DesktopConfig.venvPython.canExecute()) return false
+        val config = File(DesktopConfig.venvDir, "pyvenv.cfg").takeIf { it.isFile } ?: return false
+        val home = config.readLines()
+            .firstOrNull { it.substringBefore('=').trim().equals("home", ignoreCase = true) }
+            ?.substringAfter('=')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return false
+        return File(home).isDirectory
+    }
+
     private fun findFfmpeg(): File? {
         val configured = SettingsStore.value.ffmpegPath.trim()
         if (configured.isNotEmpty()) {
@@ -307,7 +325,12 @@ class SpotDLRuntime {
                 val candidate = File(dir, name)
                 if (candidate.canExecute()) return candidate
             }
-        if (isWindows) return null
+        if (isWindows) {
+            System.getenv("LOCALAPPDATA")?.let { local ->
+                wingetFfmpeg(File(local, "Microsoft/WinGet/Packages"))?.let { return it }
+            }
+            return null
+        }
         return listOf("/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg")
             .map(::File)
             .firstOrNull { it.canExecute() }
@@ -338,7 +361,12 @@ class SpotDLRuntime {
 
     private fun windowsLauncherPython(): File? {
         return runCatching {
-            val process = ProcessBuilder("py", "-3", "-c", "import sys; print(sys.executable)")
+            val process = ProcessBuilder(
+                "py",
+                "-3",
+                "-c",
+                "import sys; print(sys.executable); sys.exit(0 if sys.version_info >= (3, 10) else 1)",
+            )
                 .redirectErrorStream(true)
                 .start()
             val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
