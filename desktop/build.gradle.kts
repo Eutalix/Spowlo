@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.attributes.Attribute
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -68,6 +70,30 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.dbus.java.core)
     implementation(libs.dbus.java.unixsocket)
+}
+
+// Windows artifacts resolved on any host: the host Compose/Skiko artifacts are swapped for the
+// Windows ones so the portable zip can be assembled from Linux.
+val hostRuntime = configurations.named("runtimeClasspath").get()
+val windowsRuntime by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(hostRuntime)
+    hostRuntime.attributes.keySet().forEach { key ->
+        @Suppress("UNCHECKED_CAST")
+        val attribute = key as Attribute<Any>
+        hostRuntime.attributes.getAttribute(attribute)?.let { attributes.attribute(attribute, it) }
+    }
+    exclude(group = "org.jetbrains.compose.desktop", module = "desktop-jvm-linux-x64")
+    exclude(group = "org.jetbrains.compose.desktop", module = "desktop-jvm-linux-arm64")
+    exclude(group = "org.jetbrains.skiko", module = "skiko-awt-runtime-linux-x64")
+    exclude(group = "org.jetbrains.skiko", module = "skiko-awt-runtime-linux-arm64")
+}
+
+dependencies {
+    "windowsRuntime"(
+        "org.jetbrains.compose.desktop:desktop-jvm-windows-x64:${libs.versions.composeMultiplatform.get()}",
+    )
 }
 
 compose.resources {
@@ -575,5 +601,65 @@ val packageNative by tasks.registering {
             )
         }
         out.listFiles()?.sortedBy { it.name }?.forEach { logger.lifecycle("Package: ${it.name}") }
+    }
+}
+
+val windowsLib = layout.buildDirectory.dir("windows/lib")
+
+val prepareWindowsLib by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Copies the Windows runtime jars and trims unused icons and foreign sqlite natives"
+    from(windowsRuntime)
+    into(windowsLib)
+
+    val sourceDir = layout.projectDirectory.dir("src/main/kotlin")
+
+    doLast {
+        val dir = windowsLib.get().asFile
+        val keepIcons = referencedIconClasses(dir, referencedIcons(sourceDir.asFile))
+            .mapTo(HashSet()) { "androidx/compose/material/icons/$it.class" }
+        dir.listFiles { file ->
+            file.isFile && file.name.startsWith("material-icons-") && file.extension == "jar"
+        }?.forEach { iconsJar ->
+            val before = iconsJar.length()
+            filterJar(iconsJar) { name ->
+                name == "META-INF/MANIFEST.MF" ||
+                    name in keepIcons ||
+                    name.startsWith("androidx/compose/material/icons/Icons")
+            }
+            logger.lifecycle("${iconsJar.name}: ${before / 1024} KiB -> ${iconsJar.length() / 1024} KiB")
+        }
+
+        dir.listFiles { file -> file.isFile && file.name.startsWith("jna-platform-") }
+            ?.forEach { it.delete() }
+
+        val sqliteJar = dir.listFiles { file ->
+            file.isFile && file.name.startsWith("sqlite-jdbc-") && file.extension == "jar"
+        }?.singleOrNull()
+        if (sqliteJar != null) {
+            val prefix = "org/sqlite/native/Windows/x86_64/"
+            val before = sqliteJar.length()
+            filterJar(sqliteJar) { name -> !name.startsWith("org/sqlite/native/") || name.startsWith(prefix) }
+            logger.lifecycle("sqlite natives: ${before / 1024} KiB -> ${sqliteJar.length() / 1024} KiB")
+        }
+    }
+}
+
+val packageWindowsPortable by tasks.registering(Zip::class) {
+    group = "distribution"
+    description = "Builds a portable Windows x64 zip, the target machine needs Java 17+, Python and ffmpeg"
+    dependsOn(tasks.named("jar"), prepareWindowsLib)
+
+    archiveFileName.set("Spowlo-$desktopVersion-$gitCommitHash-windows-x64.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("compose/binaries/windows"))
+
+    into("Spowlo") {
+        from(tasks.named("jar")) { into("lib") }
+        from(windowsLib) { into("lib") }
+        from(layout.projectDirectory.dir("windows"))
+        from(layout.projectDirectory.file("qjs/qjs-windows-x86_64.exe")) {
+            into("qjs")
+            rename { "qjs.exe" }
+        }
     }
 }
