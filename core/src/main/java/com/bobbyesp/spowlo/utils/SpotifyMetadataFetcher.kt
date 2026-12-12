@@ -1,6 +1,6 @@
 package com.bobbyesp.spowlo.utils
 
-import android.util.Log
+import com.bobbyesp.core.Log
 import com.adamratzman.spotify.models.Track
 import com.bobbyesp.library.domain.model.SpotifySong
 import com.bobbyesp.spowlo.features.spotify_api.data.remote.web.SpotifyWebApi
